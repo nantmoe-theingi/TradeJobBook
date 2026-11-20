@@ -1,8 +1,20 @@
 :root {
+  --colour-text: #1f2933;
+  --colour-muted: #52606d;
+  --colour-border: #cbd2d9;
+  --colour-surface: #ffffff;
+  --colour-background: #f5f7fa;
+  --colour-primary: #1d4ed8;
+  --colour-primary-hover: #1e40af;
+  --colour-error-text: #9b1c1c;
+  --colour-error-background: #fdecec;
+  --colour-selected-background: #eef4ff;
+  --radius: 6px;
+
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   line-height: 1.5;
-  color: #1f2933;
-  background-color: #f5f7fa;
+  color: var(--colour-text);
+  background-color: var(--colour-background);
 }
 
 body {
@@ -13,4 +25,197 @@ main {
   max-width: 960px;
   margin: 0 auto;
   padding: 2rem 1rem;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.25;
+  margin: 0 0 0.5rem;
+}
+
+/* ---- Page and steps ---------------------------------------------------- */
+
+.page-header {
+  margin-bottom: 2rem;
+}
+
+.page-subtitle {
+  margin: 0;
+  color: var(--colour-muted);
+}
+
+.step-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1.25rem;
+}
+
+.step-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: var(--colour-primary);
+  color: #ffffff;
+  font-size: 0.95rem;
+}
+
+.card {
+  background: var(--colour-surface);
+  border: 1px solid var(--colour-border);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+}
+
+/* ---- Form fields ------------------------------------------------------- */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-bottom: 1rem;
+  flex: 1;
+}
+
+.field label {
+  font-weight: 600;
+}
+
+.field-hint {
+  color: var(--colour-muted);
+  font-size: 0.9rem;
+}
+
+.field-row {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+input,
+textarea {
+  font: inherit;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--colour-border);
+  border-radius: var(--radius);
+  background: var(--colour-surface);
+  color: inherit;
+}
+
+input:focus,
+textarea:focus,
+button:focus-visible {
+  outline: 2px solid var(--colour-primary);
+  outline-offset: 1px;
+}
+
+/* ---- Buttons ----------------------------------------------------------- */
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-top: 1rem;
+}
+
+.button {
+  font: inherit;
+  font-weight: 600;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--colour-primary);
+  border-radius: var(--radius);
+  background: var(--colour-primary);
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--colour-primary-hover);
+}
+
+.button-secondary {
+  background: var(--colour-surface);
+  color: var(--colour-primary);
+}
+
+.button-secondary:hover:not(:disabled) {
+  background: var(--colour-selected-background);
+}
+
+.button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ---- Messages ---------------------------------------------------------- */
+
+.status-text {
+  color: var(--colour-muted);
+  margin: 0.5rem 0;
+}
+
+.error-message {
+  margin: 0.75rem 0;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--radius);
+  background: var(--colour-error-background);
+  color: var(--colour-error-text);
+}
+
+/* ---- Search results and selection -------------------------------------- */
+
+.result-list {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.result-item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.125rem;
+  font: inherit;
+  text-align: left;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--colour-border);
+  border-radius: var(--radius);
+  background: var(--colour-surface);
+  color: inherit;
+  cursor: pointer;
+}
+
+.result-item:hover {
+  border-color: var(--colour-primary);
+  background: var(--colour-selected-background);
+}
+
+.result-name,
+.summary-name {
+  font-weight: 600;
+}
+
+.result-detail,
+.summary-detail {
+  color: var(--colour-muted);
+  font-size: 0.95rem;
+}
+
+.selected-summary {
+  border-color: var(--colour-primary);
+  background: var(--colour-selected-background);
+}
+
+.summary-name,
+.summary-detail {
+  margin: 0;
 }
