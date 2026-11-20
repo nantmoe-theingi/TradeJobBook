@@ -64,6 +64,54 @@ h3 {
   font-size: 0.95rem;
 }
 
+.progress {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  margin: 0 0 1.5rem;
+  padding: 0;
+  color: var(--colour-muted);
+}
+
+.progress li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* Steps not yet reached use a grey number; current and completed steps use the primary colour. */
+.progress li .step-number {
+  background: var(--colour-border);
+  color: var(--colour-text);
+}
+
+.progress .progress-current {
+  color: var(--colour-text);
+  font-weight: 600;
+}
+
+.progress .progress-current .step-number,
+.progress .progress-done .step-number {
+  background: var(--colour-primary);
+  color: #ffffff;
+}
+
+.step-context {
+  margin: 0 0 1rem;
+  color: var(--colour-muted);
+}
+
+.step-navigation {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--colour-border);
+}
+
 .card {
   background: var(--colour-surface);
   border: 1px solid var(--colour-border);
