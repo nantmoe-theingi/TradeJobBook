@@ -48,3 +48,37 @@ jobs:
           name: test-results
           path: TestResults/*.trx
           retention-days: 14
+
+  # Runs at the same time as build-and-test, on its own runner.
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    defaults:
+      run:
+        working-directory: TradeJobbook.Web
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: TradeJobbook.Web/package-lock.json
+
+      # Installs exactly what package-lock.json lists.
+      - name: Install packages
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      # "build" runs the TypeScript type check (tsc -b) and then the Vite production build.
+      - name: Type-check and build
+        run: npm run build
+
+      - name: Run frontend tests
+        run: npm test

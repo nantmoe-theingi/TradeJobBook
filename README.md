@@ -4,7 +4,7 @@
 
 A field service and technician management platform for small plumbing and electrical businesses in Auckland, New Zealand.
 
-This repository contains the backend: an ASP.NET Core Web API (.NET 8) with PostgreSQL, organised into four projects:
+This repository contains an ASP.NET Core Web API (.NET 8) with PostgreSQL, organised into four projects, and a React + TypeScript frontend:
 
 | Project | Purpose |
 |---|---|
@@ -12,6 +12,7 @@ This repository contains the backend: an ASP.NET Core Web API (.NET 8) with Post
 | `TradeJobbook.Application` | Use cases (services) |
 | `TradeJobbook.Infrastructure` | Database (EF Core + PostgreSQL) and file storage |
 | `TradeJobbook.Api` | HTTP API and Swagger |
+| `TradeJobbook.Web` | React + TypeScript frontend for administrators (Vite) |
 
 ## Prerequisites
 
@@ -19,6 +20,7 @@ Install these first:
 
 - **[.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)** — check with `dotnet --version` (should start with `8.`).
 - **[Docker Desktop](https://www.docker.com/products/docker-desktop/)** — make sure it is running (the whale icon appears in your menu bar or taskbar).
+- **[Node.js 22](https://nodejs.org/)** (22.12 or later, which includes npm) — needed for the frontend. Check with `node --version` (should start with `v22.`).
 
 All commands below are run from the repository root folder (the folder containing `TradeJobbook.sln`) unless stated otherwise.
 
@@ -128,6 +130,51 @@ This stops the container but **keeps your data**. Start it again with `docker co
 
 > **Warning:** `docker compose down -v` deletes the database volume and **all data in it**. Only use it if you deliberately want to start again with an empty database (you would then need to repeat step 4).
 
+## Running the frontend
+
+The frontend in `TradeJobbook.Web` is the administrator's **New service request** screen (Scenario 1): find or register a customer, choose or add a property, enter the job details, attach photos, review, and submit to get a reference number.
+
+**First time only** — install the frontend's packages:
+
+```bash
+cd TradeJobbook.Web
+npm ci
+cd ..
+```
+
+`npm ci` installs exactly the versions recorded in `package-lock.json`. Run it again whenever `package-lock.json` changes (for example after pulling new commits).
+
+**Start everything** — make sure PostgreSQL is running (step 2), then use **two terminals**:
+
+```bash
+# Terminal 1 — the API (from the repository root)
+dotnet run --project TradeJobbook.Api --launch-profile http
+```
+
+```bash
+# Terminal 2 — the frontend
+cd TradeJobbook.Web
+npm run dev
+```
+
+When Terminal 2 shows `Local: http://localhost:5173/`, open **http://localhost:5173** in your browser.
+
+The browser only talks to the frontend at `localhost:5173`. Any request to `/api/...` is forwarded to the API at `localhost:5287` by Vite's development proxy (configured in `TradeJobbook.Web/vite.config.ts`), so no CORS setup is needed. If the API is not running, the screens show *"Could not reach the TradeJobbook API…"*.
+
+> Submitting a request from the frontend saves real data to your development database, and photos to the `local-storage/` folder.
+
+To stop, press **Ctrl+C** in each terminal.
+
+**Frontend checks** (run from `TradeJobbook.Web`):
+
+| Task | Command |
+|---|---|
+| Run the frontend tests (Vitest) | `npm test` |
+| Check code style (oxlint) | `npm run lint` |
+| Type-check and build for production | `npm run build` |
+
+> **Adding or upgrading frontend packages:** npm 10.9.x has a bug that crashes when resolving Vitest's optional dependencies (`Cannot read properties of null (reading 'edgesOut')`). Use npm 11 for these changes, without installing it globally: `npx npm@11 install <package>`. Everyday commands (`npm ci`, `npm run dev`, `npm test`) work with npm 10.
+
 ## Running the tests
 
 There are two xUnit test projects:
@@ -162,9 +209,25 @@ dotnet test TradeJobbook.UnitTests
 
 If any test fails, the output names the test and shows what was expected and what actually happened. If the integration tests fail straight away with a Docker error, check that Docker Desktop is running.
 
+### Frontend tests
+
+The frontend has its own Vitest tests for its logic (API error handling, New Zealand dates, photo checks, and building the service request). `dotnet test` does not run them; run them from the frontend folder — no API, database, or Docker needed:
+
+```bash
+cd TradeJobbook.Web
+npm test
+```
+
+A successful run ends with a summary like `Test Files  5 passed (5)` and `Tests  45 passed (45)`.
+
 ### Continuous integration
 
-GitHub Actions builds the solution and runs all of these tests automatically on every push and pull request to `main` (see [`.github/workflows/ci.yml`](.github/workflows/ci.yml)). The **CI** badge at the top of this README shows whether the latest run passed; click it to see the run details. No secrets are needed — the integration tests create their own temporary database on GitHub's runner too.
+GitHub Actions runs two jobs at the same time on every push and pull request to `main` (see [`.github/workflows/ci.yml`](.github/workflows/ci.yml)):
+
+- **build-and-test** — builds the .NET solution and runs the unit and integration tests.
+- **frontend** — installs the frontend's packages with `npm ci`, then runs lint, the type check and production build, and the Vitest tests.
+
+The **CI** badge at the top of this README shows whether the latest run passed; click it to see the run details. No secrets are needed — the integration tests create their own temporary database on GitHub's runner too.
 
 You can also run the tests from VS Code's **Testing** panel (the flask icon in the sidebar) if you have the C# Dev Kit extension installed.
 
@@ -180,3 +243,7 @@ You can also run the tests from VS Code's **Testing** panel (the flask icon in t
 | Stop PostgreSQL (keeps data) | `docker compose stop` |
 | Run all tests (Docker running) | `dotnet test` |
 | Run only the unit tests | `dotnet test TradeJobbook.UnitTests` |
+| Install frontend packages (first time) | `cd TradeJobbook.Web && npm ci` |
+| Start the frontend | `cd TradeJobbook.Web && npm run dev` |
+| Open the frontend | http://localhost:5173 |
+| Run the frontend tests | `cd TradeJobbook.Web && npm test` |
