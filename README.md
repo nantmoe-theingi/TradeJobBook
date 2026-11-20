@@ -1,5 +1,7 @@
 # TradeJobbook
 
+[![CI](https://github.com/nantmoe-theingi/TradeJobBook/actions/workflows/ci.yml/badge.svg)](https://github.com/nantmoe-theingi/TradeJobBook/actions/workflows/ci.yml)
+
 A field service and technician management platform for small plumbing and electrical businesses in Auckland, New Zealand.
 
 This repository contains the backend: an ASP.NET Core Web API (.NET 8) with PostgreSQL, organised into four projects:
@@ -159,6 +161,10 @@ dotnet test TradeJobbook.UnitTests
 ```
 
 If any test fails, the output names the test and shows what was expected and what actually happened. If the integration tests fail straight away with a Docker error, check that Docker Desktop is running.
+
+### Continuous integration
+
+GitHub Actions builds the solution and runs all of these tests automatically on every push and pull request to `main` (see [`.github/workflows/ci.yml`](.github/workflows/ci.yml)). The **CI** badge at the top of this README shows whether the latest run passed; click it to see the run details. No secrets are needed — the integration tests create their own temporary database on GitHub's runner too.
 
 You can also run the tests from VS Code's **Testing** panel (the flask icon in the sidebar) if you have the C# Dev Kit extension installed.
 

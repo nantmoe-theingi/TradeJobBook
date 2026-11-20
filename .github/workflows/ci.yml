@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:          # adds a "Run workflow" button on GitHub
+
+permissions:
+  contents: read              # the workflow can only read the code
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true    # a newer push cancels an older run on the same branch
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest    # includes Docker, needed by Testcontainers
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore packages
+        run: dotnet restore TradeJobbook.sln
+
+      - name: Build
+        run: dotnet build TradeJobbook.sln --configuration Release --no-restore
+
+      # Runs both test projects. The integration tests start their own temporary
+      # PostgreSQL container with Testcontainers, so no database setup or secrets are needed.
+      - name: Run unit and integration tests
+        run: >
+          dotnet test TradeJobbook.sln --configuration Release --no-build
+          --logger trx --results-directory TestResults
+
+      - name: Upload test results
+        if: always()            # upload even when tests fail, to help diagnose
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: TestResults/*.trx
+          retention-days: 14
