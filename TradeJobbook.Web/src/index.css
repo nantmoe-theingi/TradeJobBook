@@ -299,6 +299,68 @@ button:focus-visible {
   font-size: 0.95rem;
 }
 
+/* ---- Photos ------------------------------------------------------------ */
+
+.photo-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--colour-border);
+  border-radius: var(--radius);
+  background: var(--colour-surface);
+}
+
+.photo-details {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+
+/* Same size box for image thumbnails and the HEIC file icon, so rows line up. */
+.photo-thumbnail {
+  flex-shrink: 0;
+  width: 64px;
+  height: 64px;
+  border-radius: var(--radius);
+  border: 1px solid var(--colour-border);
+  background: var(--colour-background);
+  object-fit: cover;
+}
+
+.file-icon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.125rem;
+  color: var(--colour-primary);
+  background: var(--colour-selected-background);
+}
+
+.file-icon-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.error-list {
+  margin: 0.375rem 0 0;
+  padding-left: 1.25rem;
+}
+
+/* Hidden but still usable by scripts; the "Choose photos" button opens it. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 .selected-summary {
   border-color: var(--colour-primary);
   background: var(--colour-selected-background);
