@@ -8,6 +8,15 @@ local-storage/
 bin/
 obj/
 
+# Test result files (written by `dotnet test --logger trx`, e.g. in CI)
+TestResults/
+
+# Frontend (TradeJobbook.Web): installed packages, build output, local env files, npm logs
+node_modules/
+dist/
+*.local
+npm-debug.log*
+
 # IDE and editor files
 .vs/
 .idea/
