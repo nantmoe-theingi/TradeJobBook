@@ -1,25 +1,35 @@
 import { useState } from 'react'
 import type { CustomerResponse, PropertyResponse } from '../../api/types.ts'
+import { newZealandToday } from '../../utils/newZealandDate.ts'
 import { CustomerStep } from './CustomerStep.tsx'
 import { customerContact, customerName } from './customerDisplay.ts'
+import { emptyJobDetails, isJobDetailsComplete } from './jobDetails.ts'
+import type { JobDetails } from './jobDetails.ts'
+import { JobDetailsStep } from './JobDetailsStep.tsx'
+import { propertyAddress } from './propertyDisplay.ts'
 import { PropertyStep } from './PropertyStep.tsx'
 
-type Step = 'customer' | 'property'
+type Step = 'customer' | 'property' | 'jobDetails'
 
 const steps: { key: Step; label: string }[] = [
   { key: 'customer', label: 'Customer' },
   { key: 'property', label: 'Property' },
+  { key: 'jobDetails', label: 'Job details' },
 ]
 
 /**
  * Scenario 1: an administrator records a service request received by phone or email.
- * Holds the choices made so far and which step is shown. Only the Customer and Property steps
- * exist at this stage; job details, photos, and review will be added here.
+ * Holds the choices made so far and which step is shown. Nothing is sent to create the request
+ * until the final submit step; photos, review, and submit will be added here.
  */
 export function NewServiceRequestPage() {
   const [currentStep, setCurrentStep] = useState<Step>('customer')
   const [customer, setCustomer] = useState<CustomerResponse | null>(null)
   const [property, setProperty] = useState<PropertyResponse | null>(null)
+  const [jobDetails, setJobDetails] = useState<JobDetails>(emptyJobDetails)
+
+  const today = newZealandToday()
+  const jobDetailsComplete = isJobDetailsComplete(jobDetails, today)
 
   // A property belongs to one customer, so any change of customer clears the chosen property.
   function handleCustomerChange(next: CustomerResponse | null) {
@@ -81,7 +91,36 @@ export function NewServiceRequestPage() {
             <button type="button" className="button button-secondary" onClick={() => setCurrentStep('customer')}>
               Back: Customer
             </button>
-            {property && <span className="status-text">Job details is the next step (not built yet).</span>}
+            <button type="button" className="button" disabled={!property} onClick={() => setCurrentStep('jobDetails')}>
+              Next: Job details
+            </button>
+            {!property && <span className="status-text">Select or add a property to continue.</span>}
+          </div>
+        </section>
+      )}
+
+      {currentStep === 'jobDetails' && customer && property && (
+        <section aria-labelledby="step-job-details-heading">
+          <h2 id="step-job-details-heading" className="step-heading">
+            <span className="step-number">3</span> Job details
+          </h2>
+          <p className="step-context">
+            For <strong>{customerName(customer)}</strong> at {propertyAddress(property)}
+          </p>
+          <JobDetailsStep value={jobDetails} onChange={setJobDetails} today={today} />
+
+          <div className="step-navigation">
+            <button type="button" className="button button-secondary" onClick={() => setCurrentStep('property')}>
+              Back: Property
+            </button>
+            {jobDetailsComplete ? (
+              <span className="status-text">Photos is the next step (not built yet).</span>
+            ) : (
+              <span className="status-text">
+                Choose a trade type and category, enter a title and description, and choose how the request was received
+                to continue.
+              </span>
+            )}
           </div>
         </section>
       )}
