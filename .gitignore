@@ -1,0 +1,18 @@
+# Local secrets
+.env
+
+# Locally stored uploads (development file storage)
+local-storage/
+
+# Build output
+bin/
+obj/
+
+# IDE and editor files
+.vs/
+.idea/
+*.user
+*.suo
+
+# macOS
+.DS_Store
