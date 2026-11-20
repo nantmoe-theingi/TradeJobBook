@@ -361,6 +361,91 @@ button:focus-visible {
   white-space: nowrap;
 }
 
+/* ---- Review and confirmation ------------------------------------------- */
+
+.review {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.review-section-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.review-list {
+  display: grid;
+  grid-template-columns: minmax(8rem, max-content) 1fr;
+  gap: 0.375rem 1rem;
+  margin: 0.5rem 0 0;
+}
+
+.review-list dt {
+  color: var(--colour-muted);
+}
+
+.review-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.preserve-lines {
+  white-space: pre-wrap;
+}
+
+.link-button {
+  font: inherit;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--colour-primary);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.link-button:disabled {
+  color: var(--colour-muted);
+  cursor: not-allowed;
+}
+
+.error-footnote {
+  margin: 0.5rem 0 0;
+}
+
+.confirmation {
+  border-color: var(--colour-primary);
+}
+
+.confirmation h2:focus {
+  outline: none;
+}
+
+.reference-label {
+  margin: 1rem 0 0;
+  color: var(--colour-muted);
+}
+
+.reference-number {
+  margin: 0 0 1rem;
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--colour-primary);
+}
+
+@media (max-width: 480px) {
+  .review-list {
+    grid-template-columns: 1fr;
+  }
+
+  .review-list dd {
+    margin-bottom: 0.5rem;
+  }
+}
+
 .selected-summary {
   border-color: var(--colour-primary);
   background: var(--colour-selected-background);

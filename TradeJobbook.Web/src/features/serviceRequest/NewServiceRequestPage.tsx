@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import type { CustomerResponse, PropertyResponse } from '../../api/types.ts'
+import type { CustomerResponse, PropertyResponse, ServiceRequestResponse } from '../../api/types.ts'
 import { newZealandToday } from '../../utils/newZealandDate.ts'
+import { ConfirmationView } from './ConfirmationView.tsx'
 import { CustomerStep } from './CustomerStep.tsx'
 import { customerContact, customerName } from './customerDisplay.ts'
 import { emptyJobDetails, isJobDetailsComplete } from './jobDetails.ts'
@@ -9,20 +10,22 @@ import { JobDetailsStep } from './JobDetailsStep.tsx'
 import { PhotosStep } from './PhotosStep.tsx'
 import { propertyAddress } from './propertyDisplay.ts'
 import { PropertyStep } from './PropertyStep.tsx'
+import { ReviewStep } from './ReviewStep.tsx'
 
-type Step = 'customer' | 'property' | 'jobDetails' | 'photos'
+type Step = 'customer' | 'property' | 'jobDetails' | 'photos' | 'review'
 
 const steps: { key: Step; label: string }[] = [
   { key: 'customer', label: 'Customer' },
   { key: 'property', label: 'Property' },
   { key: 'jobDetails', label: 'Job details' },
   { key: 'photos', label: 'Photos' },
+  { key: 'review', label: 'Review' },
 ]
 
 /**
  * Scenario 1: an administrator records a service request received by phone or email.
- * Holds the choices made so far and which step is shown. Nothing is sent to create the request
- * until the final submit step; review and submit will be added here.
+ * Holds every answer and the selected photos on this page, so moving between steps, or a failed
+ * submission, never loses anything. Nothing is saved until "Submit service request" on the Review step.
  */
 export function NewServiceRequestPage() {
   const [currentStep, setCurrentStep] = useState<Step>('customer')
@@ -30,6 +33,8 @@ export function NewServiceRequestPage() {
   const [property, setProperty] = useState<PropertyResponse | null>(null)
   const [jobDetails, setJobDetails] = useState<JobDetails>(emptyJobDetails)
   const [photos, setPhotos] = useState<File[]>([])
+  const [submitting, setSubmitting] = useState(false)
+  const [created, setCreated] = useState<ServiceRequestResponse | null>(null)
 
   const today = newZealandToday()
   const jobDetailsComplete = isJobDetailsComplete(jobDetails, today)
@@ -42,7 +47,45 @@ export function NewServiceRequestPage() {
     setCustomer(next)
   }
 
+  function goTo(step: Step) {
+    setCurrentStep(step)
+    window.scrollTo({ top: 0 })
+  }
+
+  function handleSubmitted(result: ServiceRequestResponse) {
+    setSubmitting(false)
+    setCreated(result)
+    window.scrollTo({ top: 0 })
+  }
+
+  function startAnother() {
+    setCreated(null)
+    setCustomer(null)
+    setProperty(null)
+    setJobDetails(emptyJobDetails)
+    setPhotos([])
+    goTo('customer')
+  }
+
   const currentIndex = steps.findIndex((step) => step.key === currentStep)
+
+  // Once saved, show only the confirmation so the same request cannot be submitted twice.
+  if (created && customer && property) {
+    return (
+      <main>
+        <header className="page-header">
+          <h1>New service request</h1>
+        </header>
+        <ConfirmationView
+          created={created}
+          customer={customer}
+          property={property}
+          jobDetails={jobDetails}
+          onStartAnother={startAnother}
+        />
+      </main>
+    )
+  }
 
   return (
     <main>
@@ -71,7 +114,7 @@ export function NewServiceRequestPage() {
           <CustomerStep selectedCustomer={customer} onSelect={handleCustomerChange} />
 
           <div className="step-navigation">
-            <button type="button" className="button" disabled={!customer} onClick={() => setCurrentStep('property')}>
+            <button type="button" className="button" disabled={!customer} onClick={() => goTo('property')}>
               Next: Property
             </button>
             {!customer && <span className="status-text">Select or register a customer to continue.</span>}
@@ -91,10 +134,10 @@ export function NewServiceRequestPage() {
           <PropertyStep customerId={customer.id} selectedProperty={property} onSelect={setProperty} />
 
           <div className="step-navigation">
-            <button type="button" className="button button-secondary" onClick={() => setCurrentStep('customer')}>
+            <button type="button" className="button button-secondary" onClick={() => goTo('customer')}>
               Back: Customer
             </button>
-            <button type="button" className="button" disabled={!property} onClick={() => setCurrentStep('jobDetails')}>
+            <button type="button" className="button" disabled={!property} onClick={() => goTo('jobDetails')}>
               Next: Job details
             </button>
             {!property && <span className="status-text">Select or add a property to continue.</span>}
@@ -113,10 +156,10 @@ export function NewServiceRequestPage() {
           <JobDetailsStep value={jobDetails} onChange={setJobDetails} today={today} />
 
           <div className="step-navigation">
-            <button type="button" className="button button-secondary" onClick={() => setCurrentStep('property')}>
+            <button type="button" className="button button-secondary" onClick={() => goTo('property')}>
               Back: Property
             </button>
-            <button type="button" className="button" disabled={!jobDetailsComplete} onClick={() => setCurrentStep('photos')}>
+            <button type="button" className="button" disabled={!jobDetailsComplete} onClick={() => goTo('photos')}>
               Next: Photos
             </button>
             {!jobDetailsComplete && (
@@ -140,10 +183,36 @@ export function NewServiceRequestPage() {
           <PhotosStep photos={photos} onChange={setPhotos} />
 
           <div className="step-navigation">
-            <button type="button" className="button button-secondary" onClick={() => setCurrentStep('jobDetails')}>
+            <button type="button" className="button button-secondary" onClick={() => goTo('jobDetails')}>
               Back: Job details
             </button>
-            <span className="status-text">Review and submit is the next step (not built yet).</span>
+            <button type="button" className="button" onClick={() => goTo('review')}>
+              Next: Review
+            </button>
+          </div>
+        </section>
+      )}
+
+      {currentStep === 'review' && customer && property && (
+        <section aria-labelledby="step-review-heading">
+          <h2 id="step-review-heading" className="step-heading">
+            <span className="step-number">5</span> Review and submit
+          </h2>
+          <p className="step-context">Check the details below, then submit to create the service request.</p>
+          <ReviewStep
+            customer={customer}
+            property={property}
+            jobDetails={jobDetails}
+            photos={photos}
+            onEdit={goTo}
+            onSubmitted={handleSubmitted}
+            onSubmittingChange={setSubmitting}
+          />
+
+          <div className="step-navigation">
+            <button type="button" className="button button-secondary" onClick={() => goTo('photos')} disabled={submitting}>
+              Back: Photos
+            </button>
           </div>
         </section>
       )}
