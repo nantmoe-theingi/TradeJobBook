@@ -126,6 +126,42 @@ This stops the container but **keeps your data**. Start it again with `docker co
 
 > **Warning:** `docker compose down -v` deletes the database volume and **all data in it**. Only use it if you deliberately want to start again with an empty database (you would then need to repeat step 4).
 
+## Running the tests
+
+There are two xUnit test projects:
+
+| Project | What it tests | Needs |
+|---|---|---|
+| `TradeJobbook.UnitTests` | Business rules (Domain) and use cases (Application) | Nothing — no database or Docker |
+| `TradeJobbook.IntegrationTests` | Database access, migrations and seed data, file storage, and the API endpoints | **Docker Desktop running** |
+
+The integration tests start their own temporary PostgreSQL container (using [Testcontainers](https://dotnet.testcontainers.org/)) and remove it when they finish. They never use your development database from step 2, and they do not need the `.env` file or the user secrets from step 3.
+
+Run all tests (Docker Desktop must be running):
+
+```bash
+dotnet test
+```
+
+A successful run ends with one line per project, like:
+
+```
+Passed!  - Failed:     0, Passed:   101, Skipped:     0, Total:   101, ... - TradeJobbook.UnitTests.dll (net8.0)
+Passed!  - Failed:     0, Passed:    54, Skipped:     0, Total:    54, ... - TradeJobbook.IntegrationTests.dll (net8.0)
+```
+
+The integration tests take about 20–30 seconds. The very first run takes longer while Docker downloads the images it needs.
+
+To run only the unit tests (no Docker needed):
+
+```bash
+dotnet test TradeJobbook.UnitTests
+```
+
+If any test fails, the output names the test and shows what was expected and what actually happened. If the integration tests fail straight away with a Docker error, check that Docker Desktop is running.
+
+You can also run the tests from VS Code's **Testing** panel (the flask icon in the sidebar) if you have the C# Dev Kit extension installed.
+
 ## Quick reference
 
 | Task | Command |
@@ -136,3 +172,5 @@ This stops the container but **keeps your data**. Start it again with `docker co
 | Open Swagger | http://localhost:5287/swagger |
 | Stop the API | Ctrl+C |
 | Stop PostgreSQL (keeps data) | `docker compose stop` |
+| Run all tests (Docker running) | `dotnet test` |
+| Run only the unit tests | `dotnet test TradeJobbook.UnitTests` |

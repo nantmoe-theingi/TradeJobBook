@@ -1,0 +1,77 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using TradeJobbook.IntegrationTests.Support;
+using TradeJobbook.Infrastructure.Persistence;
+using TradeJobbook.Infrastructure.Persistence.Seed;
+
+namespace TradeJobbook.IntegrationTests.Infrastructure;
+
+[Collection(PostgresCollection.Name)]
+public sealed class MigrationsAndSeedTests : IAsyncLifetime
+{
+    private readonly PostgresFixture _postgres;
+    private TestDatabase _database = null!;
+
+    public MigrationsAndSeedTests(PostgresFixture postgres) => _postgres = postgres;
+
+    public async Task InitializeAsync() => _database = await TestDatabase.CreateAsync(_postgres);
+
+    public async Task DisposeAsync() => await _database.DisposeAsync();
+
+    [Fact]
+    public async Task AllMigrations_ApplyToEmptyDatabase_WithNoPendingModelChanges()
+    {
+        await using var scope = _database.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var applied = await db.Database.GetAppliedMigrationsAsync();
+        var pending = await db.Database.GetPendingMigrationsAsync();
+
+        Assert.Equal(db.Database.GetMigrations(), applied);
+        Assert.Empty(pending);
+        Assert.False(db.Database.HasPendingModelChanges());
+    }
+
+    [Fact]
+    public async Task SeedData_ContainsTradeTypesWithFixedIds()
+    {
+        await using var scope = _database.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var tradeTypes = await db.TradeTypes.AsNoTracking().OrderBy(t => t.Name).ToListAsync();
+
+        Assert.Equal(
+            new[] { (TradeTypeSeed.ElectricalId, "Electrical", true), (TradeTypeSeed.PlumbingId, "Plumbing", true) },
+            tradeTypes.Select(t => (t.Id, t.Name, t.IsActive)));
+    }
+
+    [Fact]
+    public async Task SeedData_ContainsActiveCategoriesWithFixedIds()
+    {
+        await using var scope = _database.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var categories = await db.ServiceCategories.AsNoTracking().ToListAsync();
+
+        Assert.Equal(10, categories.Count);
+        Assert.All(categories, c => Assert.True(c.IsActive));
+        Assert.Equal(
+            ServiceCategorySeed.All.Select(c => (c.Id, c.TradeTypeId, c.Name)).OrderBy(c => c.Id),
+            categories.Select(c => (c.Id, c.TradeTypeId, c.Name)).OrderBy(c => c.Id));
+    }
+
+    [Fact]
+    public async Task ServiceRequestNumberSequence_Exists()
+    {
+        await using var scope = _database.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var count = await db.Database
+            .SqlQueryRaw<int>(
+                "SELECT count(*)::int AS \"Value\" FROM pg_sequences WHERE sequencename = {0}",
+                AppDbContext.ServiceRequestNumberSequence)
+            .SingleAsync();
+
+        Assert.Equal(1, count);
+    }
+}
