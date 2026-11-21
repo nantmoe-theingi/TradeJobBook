@@ -288,7 +288,7 @@ A successful run ends with a summary like `Test Files  7 passed (7)` and `Tests 
 
 GitHub Actions runs two jobs at the same time on every push and pull request to `main` (see [`.github/workflows/ci.yml`](.github/workflows/ci.yml)):
 
-- **build-and-test** — builds the .NET solution and runs the unit and integration tests.
+- **build-and-test** — builds the .NET solution, runs the unit and integration tests, and adds a **Backend test results** table (passed, failed, and skipped counts per test project, plus any failed tests) to the run's summary page.
 - **frontend** — installs the frontend's packages with `npm ci`, then runs lint, the type check and production build, and the Vitest tests.
 
 The **CI** badge at the top of this README shows whether the latest run passed; click it to see the run details. No secrets are needed — the integration tests create their own temporary database on GitHub's runner too.
