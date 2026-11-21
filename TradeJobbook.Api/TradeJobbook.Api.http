@@ -1,6 +1,6 @@
 @TradeJobbook.Api_HostAddress = http://localhost:5287
 
-GET {{TradeJobbook.Api_HostAddress}}/weatherforecast/
+GET {{TradeJobbook.Api_HostAddress}}/api/trade-types
 Accept: application/json
 
 ###

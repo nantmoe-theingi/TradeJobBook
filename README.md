@@ -4,7 +4,7 @@
 
 A field service and technician management platform for small plumbing and electrical businesses in Auckland, New Zealand.
 
-This repository contains an ASP.NET Core Web API (.NET 8) with PostgreSQL, organised into four projects, and a React + TypeScript frontend:
+This repository contains an ASP.NET Core Web API (.NET 10 LTS) with PostgreSQL, organised into four projects, and a React + TypeScript frontend:
 
 | Project | Purpose |
 |---|---|
@@ -18,7 +18,7 @@ This repository contains an ASP.NET Core Web API (.NET 8) with PostgreSQL, organ
 
 Install these first:
 
-- **[.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)** — check with `dotnet --version` (should start with `8.`).
+- **[.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)** (10.0.404 or a later 10.0.4xx patch; the version is pinned in `global.json`) — check with `dotnet --version` in the repository folder (should show `10.0.4…`).
 - **[Docker Desktop](https://www.docker.com/products/docker-desktop/)** — make sure it is running (the whale icon appears in your menu bar or taskbar).
 - **[Node.js 22](https://nodejs.org/)** (22.12 or later, which includes npm) — needed for the frontend. Check with `node --version` (should start with `v22.`).
 
@@ -84,13 +84,13 @@ dotnet user-secrets list --project TradeJobbook.Api
 
 ## 4. Create the database tables (EF Core migrations)
 
-Install the Entity Framework Core command-line tool (only needed once per computer):
+Install the Entity Framework Core command-line tool. Its version is pinned in `dotnet-tools.json` in the repository root, so this installs it for this project only (nothing is installed globally). Run it once after cloning, and again if `dotnet-tools.json` changes:
 
 ```bash
-dotnet tool install --global dotnet-ef --version 8.0.11
+dotnet tool restore
 ```
 
-If it is already installed, it may say it was reinstalled — that is fine. It may also print a longer message saying the tools directory is not on your `PATH`; `dotnet ef` normally still works. If the next command fails with `command not found` or `Could not execute because the specified command or file was not found`, follow the instructions in that `PATH` message, then open a new terminal and try again.
+It should say `Tool 'dotnet-ef' (version '10.0.15') was restored.`
 
 Then apply the migrations:
 
@@ -195,8 +195,8 @@ dotnet test
 A successful run ends with one line per project, like:
 
 ```
-Passed!  - Failed:     0, Passed:   101, Skipped:     0, Total:   101, ... - TradeJobbook.UnitTests.dll (net8.0)
-Passed!  - Failed:     0, Passed:    54, Skipped:     0, Total:    54, ... - TradeJobbook.IntegrationTests.dll (net8.0)
+Passed!  - Failed:     0, Passed:   101, Skipped:     0, Total:   101, ... - TradeJobbook.UnitTests.dll (net10.0)
+Passed!  - Failed:     0, Passed:    54, Skipped:     0, Total:    54, ... - TradeJobbook.IntegrationTests.dll (net10.0)
 ```
 
 The integration tests take about 20–30 seconds. The very first run takes longer while Docker downloads the images it needs.
