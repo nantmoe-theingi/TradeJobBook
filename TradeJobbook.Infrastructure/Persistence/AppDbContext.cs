@@ -1,12 +1,19 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using TradeJobbook.Domain.Customers;
 using TradeJobbook.Domain.Properties;
 using TradeJobbook.Domain.ServiceRequests;
 using TradeJobbook.Domain.Trades;
+using TradeJobbook.Infrastructure.Identity;
 
 namespace TradeJobbook.Infrastructure.Persistence;
 
-public sealed class AppDbContext : DbContext
+/// <summary>
+/// The application's database: business data plus the ASP.NET Core Identity tables (users, roles, and
+/// related records), all in the same PostgreSQL database.
+/// </summary>
+public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>
 {
     public const string ServiceRequestNumberSequence = "service_request_number_sequence";
 
@@ -23,6 +30,9 @@ public sealed class AppDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        // Identity's own table mappings must be applied first, so our configurations can build on them.
+        base.OnModelCreating(modelBuilder);
+
         // Picks up every IEntityTypeConfiguration in the Configurations folder.
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
 

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using TradeJobbook.Infrastructure;
 using TradeJobbook.Infrastructure.Persistence;
 
@@ -63,6 +64,10 @@ public sealed class TestDatabase : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await Services.DisposeAsync();
+
+        // Close this database's pooled connections now, rather than leaving them idle. Otherwise connections
+        // from earlier tests add up across the run and exceed PostgreSQL's connection limit.
+        NpgsqlConnection.ClearPool(new NpgsqlConnection(ConnectionString));
 
         if (Directory.Exists(StoragePath))
         {

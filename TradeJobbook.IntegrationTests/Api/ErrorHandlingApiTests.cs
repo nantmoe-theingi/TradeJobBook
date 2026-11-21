@@ -1,6 +1,8 @@
 using System.Net;
+using System.Net.Http.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing.Handlers;
 using Microsoft.Extensions.DependencyInjection;
 using TradeJobbook.IntegrationTests.Support;
 
@@ -21,7 +23,13 @@ public sealed class ErrorHandlingApiTests : ApiTestBase
         // A test-only endpoint that throws, added after the real API pipeline. Nothing is added to the API itself.
         using var factory = Factory.WithWebHostBuilder(builder =>
             builder.ConfigureServices(services => services.AddTransient<IStartupFilter, ThrowingEndpointFilter>()));
-        using var client = factory.CreateClient();
+
+        // Sign in first: with the fallback policy, every request needs a session, including this test-only path.
+        var antiforgery = new AntiforgeryHeaderHandler();
+        using var client = factory.CreateDefaultClient(new Uri("https://localhost"), antiforgery, new CookieContainerHandler());
+        antiforgery.Token = await FetchAntiforgeryTokenAsync(client);
+        (await client.PostAsJsonAsync("/api/auth/login", new { email = SignedInAdministratorEmail, password = TestUsers.Password }))
+            .EnsureSuccessStatusCode();
 
         var response = await client.GetAsync("/test-only/throw");
         var raw = await response.Content.ReadAsStringAsync();

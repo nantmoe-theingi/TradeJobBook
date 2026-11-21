@@ -61,6 +61,20 @@ public sealed class MigrationsAndSeedTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task SeedData_ContainsTheThreeRolesWithFixedIds()
+    {
+        await using var scope = _database.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var roles = await db.Roles.AsNoTracking().OrderBy(r => r.Name).ToListAsync();
+
+        Assert.Equal(
+            RoleSeed.All.Select(r => (r.Id, r.Name, r.Name.ToUpperInvariant())).OrderBy(r => r.Name),
+            roles.Select(r => (r.Id, r.Name!, r.NormalizedName!)));
+        Assert.Empty(await db.Users.ToListAsync());
+    }
+
+    [Fact]
     public async Task ServiceRequestNumberSequence_Exists()
     {
         await using var scope = _database.CreateScope();

@@ -14,6 +14,18 @@ export type DateOnlyString = string
 /** Timestamps such as createdAtUtc are sent as ISO 8601 strings in UTC. */
 export type UtcDateTimeString = string
 
+// ---- Signed-in user --------------------------------------------------------
+
+/** Role names, matching the API's Roles constants. */
+export type Role = 'BusinessOwner' | 'Administrator' | 'Technician'
+
+export interface CurrentUserResponse {
+  id: Id
+  email: string
+  displayName: string
+  roles: Role[]
+}
+
 // ---- Customers -------------------------------------------------------------
 
 export interface CustomerResponse {

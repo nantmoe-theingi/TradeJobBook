@@ -12,16 +12,38 @@ The initial target business is a small trade services company with:
 
 The platform aims to replace disconnected spreadsheets, phone calls, text messages and paper-based processes with one centralised system.
 
+### Business scenarios
+
+Five scenarios from the Business Scenario & UI Blueprint drive the requirements. Build them one at a time.
+
+| # | Scenario | Expected outcome | Status |
+|---|---|---|---|
+| 1 | Record a customer's service request | The request is saved with a unique reference and status `New` | Complete (detailed in section 7) |
+| 2 | Assign a technician | A qualified, available technician is assigned with no overlapping appointments; the work order becomes `Scheduled` | Planned |
+| 3 | Technician completes the job | Only the assigned technician records the work, materials, photos and labour time; the work order becomes `Completed` and its history is saved | Planned |
+| 4 | Owner checks job profitability | The Business Owner can review revenue, costs and gross profit for completed jobs | Planned |
+| 5 | Repeat service for equipment | Service history is kept against the customer's property and equipment, so later visits can see earlier work | Planned |
+
+Converting a reviewed request into a work order is part of the work order module, delivered with Scenario 2.
+
+Authentication is a cross-cutting capability rather than a scenario: each person signs in with an individual account, and access depends on their role (see section 2). Sign-in, sessions, role-based access to Scenario 1, and first-owner setup are in place. User management (the owner creating and managing Administrator and Technician accounts), password reset, and multi-factor authentication (MFA) are future work.
+
+Accountability is also cross-cutting: record who performed important actions and when, especially technician assignments, appointment changes, job status changes, and user or role changes. This audit tracking is planned work and is not implemented yet; it supports the work order status history and audit trail in the planned scenarios.
+
 ## 2. Technology Stack
 
 ### Backend
 - C#
 - ASP.NET Core Web API
-- .NET 8 or 10 LTS
+- .NET 10 LTS
 - Entity Framework Core
 - PostgreSQL
-- ASP.NET Core Identity
-- JWT authentication
+- ASP.NET Core Identity with secure cookie authentication for the browser app; JWT/OIDC for future non-browser clients
+  - Browser sessions use an HttpOnly, Secure, SameSite=Strict session cookie (no tokens stored in JavaScript)
+  - State-changing requests (POST, PUT, PATCH, DELETE) must carry an antiforgery (CSRF) token
+  - Sessions end after 30 minutes idle (sliding) and 8 hours after sign-in at the latest (fixed, never extended)
+  - Sign-in is rate limited per client IP, and accounts lock after repeated failed passwords
+  - The first Business Owner is created with the one-off `create-owner` command, never from configuration
 - xUnit for automated backend testing
 
 ### Frontend

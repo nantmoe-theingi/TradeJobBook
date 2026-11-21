@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TradeJobbook.Api.Models.Trades;
 using TradeJobbook.Application.Trades;
@@ -8,6 +9,7 @@ namespace TradeJobbook.Api.Controllers;
 /// Read-only selection lists for creating a service request.
 /// </summary>
 [ApiController]
+[Authorize] // Any signed-in user, including technicians.
 [Route("api/trade-types")]
 public sealed class TradeTypesController : ControllerBase
 {

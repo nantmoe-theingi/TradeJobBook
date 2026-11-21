@@ -1,4 +1,6 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using TradeJobbook.Api.Authentication;
 using TradeJobbook.Api.Models.Properties;
 using TradeJobbook.Application.Properties;
 
@@ -8,6 +10,7 @@ namespace TradeJobbook.Api.Controllers;
 /// Properties are nested under their customer, matching the rule that each property belongs to one customer.
 /// </summary>
 [ApiController]
+[Authorize(Policy = AuthorizationPolicies.ManageServiceRequests)]
 [Route("api/customers/{customerId:guid}/properties")]
 public sealed class PropertiesController : ControllerBase
 {

@@ -1,4 +1,6 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using TradeJobbook.Api.Authentication;
 using TradeJobbook.Api.Models.ServiceRequests;
 using TradeJobbook.Api.Uploads;
 using TradeJobbook.Application.ServiceRequests;
@@ -7,6 +9,7 @@ using TradeJobbook.Domain.ServiceRequests;
 namespace TradeJobbook.Api.Controllers;
 
 [ApiController]
+[Authorize(Policy = AuthorizationPolicies.ManageServiceRequests)]
 [Route("api/service-requests")]
 public sealed class ServiceRequestsController : ControllerBase
 {

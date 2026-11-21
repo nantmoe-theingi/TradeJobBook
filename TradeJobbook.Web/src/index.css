@@ -34,6 +34,40 @@ h3 {
   margin: 0 0 0.5rem;
 }
 
+/* ---- Signed-in header and sign-in page -------------------------------- */
+
+.app-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  padding: 0.75rem 1rem;
+  background: var(--colour-surface);
+  border-bottom: 1px solid var(--colour-border);
+}
+
+.app-name {
+  font-weight: 700;
+  color: var(--colour-primary);
+}
+
+.app-user {
+  margin-left: auto;
+  color: var(--colour-muted);
+}
+
+.sign-in {
+  max-width: 28rem;
+}
+
+.notice {
+  margin: 0 0 1rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--colour-primary);
+  background: var(--colour-selected-background);
+}
+
 /* ---- Page and steps ---------------------------------------------------- */
 
 .page-header {

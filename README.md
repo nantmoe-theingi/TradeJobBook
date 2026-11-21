@@ -98,11 +98,35 @@ Then apply the migrations:
 dotnet ef database update --project TradeJobbook.Infrastructure --startup-project TradeJobbook.Api
 ```
 
-This creates the tables, the service request number sequence, and the starting data (the Plumbing and Electrical trade types and their service categories). It ends with `Done.`
+This creates the tables, the service request number sequence, the starting data (the Plumbing and Electrical trade types and their service categories), and the tables for user accounts with the three roles: Business Owner, Administrator, and Technician. It ends with `Done.`
 
-Run this command again whenever new migrations are added to the project.
+Run this command again whenever new migrations are added to the project. It only applies migrations your database doesn't have yet, and keeps your existing data. To see which migrations are applied, run `dotnet ef migrations list --project TradeJobbook.Infrastructure --startup-project TradeJobbook.Api` (any not yet applied are marked `(Pending)`).
 
-## 5. Start the API
+## 5. Create the first Business Owner account
+
+Nobody can sign in until the first account exists. Create the Business Owner with the one-off `create-owner` command, replacing the email address and name with your own:
+
+```bash
+dotnet run --project TradeJobbook.Api -- create-owner --email owner@example.co.nz --name "Your Name"
+```
+
+It asks for the password twice, at a hidden prompt (nothing appears as you type). The password must be at least 12 characters, with an uppercase letter, a lowercase letter, and a digit. It is never stored in settings, shown on screen, or logged. When it succeeds you'll see:
+
+```
+Business Owner owner@example.co.nz created. You can now sign in.
+```
+
+What the command does and doesn't do:
+
+- It only works when **no users exist at all**. Afterwards it refuses (`Users already exist; create-owner only runs on an empty user store. Nothing was changed.`), so it can't add a second owner or replace a password.
+- It checks the database is reachable and **every migration from step 4 is applied**; if not, it tells you which command to run and changes nothing.
+- It exits without starting the web server. Exit codes: `0` created, `1` refused or failed (nothing was changed), `2` missing or wrong arguments (shows the usage).
+
+> Until the owner exists, the API logs a warning at startup: `No users exist. Nobody can sign in until you run: …`.
+>
+> Adding Administrators and Technicians from within the app (user management) is a later feature.
+
+## 6. Start the API
 
 ```bash
 dotnet run --project TradeJobbook.Api --launch-profile http
@@ -112,7 +136,11 @@ When you see `Now listening on: http://localhost:5287`, open Swagger in your bro
 
 **http://localhost:5287/swagger**
 
-Swagger lists every endpoint and lets you try them out. A good first check is `GET /api/trade-types`, which should return Plumbing and Electrical.
+Swagger lists every endpoint and lets you try them out. Every endpoint except signing in needs a signed-in user, so requests return `401` until you sign in:
+
+1. Open **`POST /api/auth/login`**, click **Try it out**, enter the email and password from step 5, and click **Execute**. It should return `200` with your name and role.
+2. Swagger now sends your session cookie with every request, and (in Development only) adds the antiforgery token to `POST` requests for you.
+3. A good first check is `GET /api/trade-types`, which should return Plumbing and Electrical.
 
 > A log line saying `Failed to determine the https port for redirect` is expected with the `http` profile and can be ignored.
 
@@ -120,7 +148,7 @@ Uploaded photos are saved in a `local-storage/` folder in the repository root, w
 
 To stop the API, press **Ctrl+C** in the terminal where it is running.
 
-## 6. Stop PostgreSQL
+## 7. Stop PostgreSQL
 
 ```bash
 docker compose stop
@@ -128,7 +156,7 @@ docker compose stop
 
 This stops the container but **keeps your data**. Start it again with `docker compose up -d`.
 
-> **Warning:** `docker compose down -v` deletes the database volume and **all data in it**. Only use it if you deliberately want to start again with an empty database (you would then need to repeat step 4).
+> **Warning:** `docker compose down -v` deletes the database volume and **all data in it**. Only use it if you deliberately want to start again with an empty database (you would then need to repeat steps 4 and 5).
 
 ## Running the frontend
 
@@ -157,9 +185,12 @@ cd TradeJobbook.Web
 npm run dev
 ```
 
-When Terminal 2 shows `Local: http://localhost:5173/`, open **http://localhost:5173** in your browser.
+When Terminal 2 shows `Local: http://localhost:5173/`, open **http://localhost:5173** in your browser and **sign in** with the Business Owner account from step 5. The header then shows who is signed in, with a **Sign out** button.
 
-The browser only talks to the frontend at `localhost:5173`. Any request to `/api/...` is forwarded to the API at `localhost:5287` by Vite's development proxy (configured in `TradeJobbook.Web/vite.config.ts`), so no CORS setup is needed. If the API is not running, the screens show *"Could not reach the TradeJobbook API…"*.
+- If you're inactive for 30 minutes, or 8 hours after signing in, the session ends and the sign-in page appears with *"Your session has ended…"*. Anything you had entered in the New service request form is kept if you sign in again as the same person.
+- A Technician who signs in sees a message that their role doesn't have access to creating service requests.
+
+The browser only talks to the frontend at `localhost:5173`. Any request to `/api/...` is forwarded to the API at `localhost:5287` by Vite's development proxy (configured in `TradeJobbook.Web/vite.config.ts`), so the browser sees one website: it sends the session cookie automatically and no CORS setup is needed. If the API is not running, the screens show *"Could not reach the TradeJobbook API…"*.
 
 > Submitting a request from the frontend saves real data to your development database, and photos to the `local-storage/` folder.
 
@@ -175,6 +206,39 @@ To stop, press **Ctrl+C** in each terminal.
 
 > **Adding or upgrading frontend packages:** npm 10.9.x has a bug that crashes when resolving Vitest's optional dependencies (`Cannot read properties of null (reading 'edgesOut')`). Use npm 11 for these changes, without installing it globally: `npx npm@11 install <package>`. Everyday commands (`npm ci`, `npm run dev`, `npm test`) work with npm 10.
 
+## Signing in and security
+
+TradeJobbook uses **ASP.NET Core Identity with a secure session cookie** for the browser app. The cookie is `HttpOnly` (JavaScript can't read it), `SameSite=Strict`, and `Secure` outside Development; no sign-in token is stored by the frontend.
+
+**Who can do what**
+
+| Endpoint | Signed out | Technician | Business Owner / Administrator |
+|---|---|---|---|
+| `POST /api/auth/login`, `GET /api/auth/antiforgery` | ✅ | ✅ | ✅ |
+| `GET /api/auth/me`, `POST /api/auth/logout` | `401` | ✅ | ✅ |
+| `GET /api/trade-types` and its service categories | `401` | ✅ | ✅ |
+| Customers, properties, and `POST /api/service-requests` | `401` | `403` | ✅ |
+
+Every other endpoint, including any added later, requires a signed-in user unless it is explicitly marked as public.
+
+**Sessions**
+
+- A session ends after **30 minutes without activity** (each request extends it) and **8 hours after signing in** at the latest, however active you are.
+- Closing the browser ends the session.
+- If an account's password changes or the account is disabled, its sessions end within 5 minutes.
+
+**Protection against forged requests (CSRF)**
+
+Every `POST`, `PUT`, `PATCH`, and `DELETE` must include an antiforgery token in the `X-XSRF-TOKEN` header, or it is rejected with `400` (*"The request could not be verified…"*). The frontend does this automatically. Any other client must first call `GET /api/auth/antiforgery`, then send the returned token in that header, and fetch a new token after signing in or out (tokens are tied to the signed-in user).
+
+**Sign-in protection**
+
+- **10 sign-in attempts per 10 minutes** from each IP address; after that the API answers `429` with a `Retry-After` header.
+- **5 wrong passwords in a row lock the account for 15 minutes.**
+- Every failed sign-in gets the same message (*"Invalid email or password, or too many attempts…"*), so it never reveals whether an account exists.
+
+> **Before deploying:** serve the frontend and API from the same site over HTTPS (the session cookie is `Secure`, with the `__Host-` prefix, outside Development). If the API runs behind a reverse proxy or load balancer, configure ASP.NET Core's forwarded headers with the proxy's address, or every client will appear to share the proxy's IP address for the sign-in rate limit.
+
 ## Running the tests
 
 There are two xUnit test projects:
@@ -182,7 +246,7 @@ There are two xUnit test projects:
 | Project | What it tests | Needs |
 |---|---|---|
 | `TradeJobbook.UnitTests` | Business rules (Domain) and use cases (Application) | Nothing — no database or Docker |
-| `TradeJobbook.IntegrationTests` | Database access, migrations and seed data, file storage, and the API endpoints | **Docker Desktop running** |
+| `TradeJobbook.IntegrationTests` | Database access, migrations and seed data, file storage, the API endpoints, sign-in and sessions, permissions, and the `create-owner` command | **Docker Desktop running** |
 
 The integration tests start their own temporary PostgreSQL container (using [Testcontainers](https://dotnet.testcontainers.org/)) and remove it when they finish. They never use your development database from step 2, and they do not need the `.env` file or the user secrets from step 3.
 
@@ -195,8 +259,8 @@ dotnet test
 A successful run ends with one line per project, like:
 
 ```
-Passed!  - Failed:     0, Passed:   101, Skipped:     0, Total:   101, ... - TradeJobbook.UnitTests.dll (net10.0)
-Passed!  - Failed:     0, Passed:    54, Skipped:     0, Total:    54, ... - TradeJobbook.IntegrationTests.dll (net10.0)
+Passed!  - Failed:     0, Passed:   108, Skipped:     0, Total:   108, ... - TradeJobbook.UnitTests.dll (net10.0)
+Passed!  - Failed:     0, Passed:   100, Skipped:     0, Total:   100, ... - TradeJobbook.IntegrationTests.dll (net10.0)
 ```
 
 The integration tests take about 20–30 seconds. The very first run takes longer while Docker downloads the images it needs.
@@ -211,14 +275,14 @@ If any test fails, the output names the test and shows what was expected and wha
 
 ### Frontend tests
 
-The frontend has its own Vitest tests for its logic (API error handling, New Zealand dates, photo checks, and building the service request). `dotnet test` does not run them; run them from the frontend folder — no API, database, or Docker needed:
+The frontend has its own Vitest tests for its logic (API error handling, antiforgery tokens and sign-in, New Zealand dates, photo checks, and building the service request). `dotnet test` does not run them; run them from the frontend folder — no API, database, or Docker needed:
 
 ```bash
 cd TradeJobbook.Web
 npm test
 ```
 
-A successful run ends with a summary like `Test Files  5 passed (5)` and `Tests  45 passed (45)`.
+A successful run ends with a summary like `Test Files  7 passed (7)` and `Tests  66 passed (66)`.
 
 ### Continuous integration
 
@@ -236,7 +300,10 @@ You can also run the tests from VS Code's **Testing** panel (the flask icon in t
 | Task | Command |
 |---|---|
 | Start PostgreSQL | `docker compose up -d` |
+| Install the EF Core tool (after cloning) | `dotnet tool restore` |
 | Apply migrations | `dotnet ef database update --project TradeJobbook.Infrastructure --startup-project TradeJobbook.Api` |
+| List migrations (shows any pending) | `dotnet ef migrations list --project TradeJobbook.Infrastructure --startup-project TradeJobbook.Api` |
+| Create the first Business Owner (once) | `dotnet run --project TradeJobbook.Api -- create-owner --email <email> --name "<name>"` |
 | Start the API | `dotnet run --project TradeJobbook.Api --launch-profile http` |
 | Open Swagger | http://localhost:5287/swagger |
 | Stop the API | Ctrl+C |

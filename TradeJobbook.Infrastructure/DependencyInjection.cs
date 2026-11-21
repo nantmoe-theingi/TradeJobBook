@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -6,6 +7,7 @@ using TradeJobbook.Application.Customers;
 using TradeJobbook.Application.Properties;
 using TradeJobbook.Application.ServiceRequests;
 using TradeJobbook.Application.Trades;
+using TradeJobbook.Infrastructure.Identity;
 using TradeJobbook.Infrastructure.Persistence;
 using TradeJobbook.Infrastructure.Persistence.Repositories;
 using TradeJobbook.Infrastructure.ServiceRequests;
@@ -48,7 +50,38 @@ public static class DependencyInjection
         // EF Core migrations still run in environments without a storage path configured.
         services.AddSingleton<IFileStorage>(_ => new LocalFileStorage(ResolveLocalStorageRoot(configuration)));
 
+        AddIdentityStores(services);
+
         return services;
+    }
+
+    /// <summary>
+    /// Registers ASP.NET Core Identity's user and role storage with the password and lockout rules.
+    /// Signing in (cookies) is set up by the API, so this project has no web dependencies.
+    /// </summary>
+    private static void AddIdentityStores(IServiceCollection services)
+    {
+        services
+            .AddIdentityCore<ApplicationUser>(options =>
+            {
+                options.User.RequireUniqueEmail = true;
+
+                options.Password.RequiredLength = 12;
+                options.Password.RequireDigit = true;
+                options.Password.RequireLowercase = true;
+                options.Password.RequireUppercase = true;
+                options.Password.RequireNonAlphanumeric = false;
+
+                // After 5 wrong passwords in a row, the account is locked for 15 minutes.
+                options.Lockout.AllowedForNewUsers = true;
+                options.Lockout.MaxFailedAccessAttempts = 5;
+                options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+
+                // Staff accounts are created by the owner; there is no email confirmation step yet.
+                options.SignIn.RequireConfirmedAccount = false;
+            })
+            .AddRoles<IdentityRole<Guid>>()
+            .AddEntityFrameworkStores<AppDbContext>();
     }
 
     private static string ResolveLocalStorageRoot(IConfiguration configuration)

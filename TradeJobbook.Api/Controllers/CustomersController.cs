@@ -1,10 +1,13 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using TradeJobbook.Api.Authentication;
 using TradeJobbook.Api.Models.Customers;
 using TradeJobbook.Application.Customers;
 
 namespace TradeJobbook.Api.Controllers;
 
 [ApiController]
+[Authorize(Policy = AuthorizationPolicies.ManageServiceRequests)]
 [Route("api/customers")]
 public sealed class CustomersController : ControllerBase
 {
