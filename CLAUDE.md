@@ -20,7 +20,7 @@ Five scenarios from the Business Scenario & UI Blueprint drive the requirements.
 |---|---|---|---|
 | 1 | Record a customer's service request | The request is saved with a unique reference and status `New` | Complete (detailed in section 7) |
 | 2 | Assign a technician | A qualified, available technician is assigned with no overlapping appointments; the work order becomes `Scheduled` | Complete (detailed in section 7) |
-| 3 | Technician completes the job | Only the assigned technician records the work, materials, photos and labour time; the work order becomes `Completed` and its history is saved | Planned |
+| 3 | Technician completes the job | Only the assigned technician records the work, materials, photos and labour time; the work order becomes `Completed` and its history is saved | Design approved, not yet built (detailed in section 7) |
 | 4 | Owner checks job profitability | The Business Owner can review revenue, costs and gross profit for completed jobs | Planned |
 | 5 | Repeat service for equipment | Service history is kept against the customer's property and equipment, so later visits can see earlier work | Planned |
 
@@ -133,8 +133,8 @@ Complete. Delivered in six approved steps: (1) domain and database; (2) technici
 
 Statuses:
 - Service request: `New` → `Reviewed` → `Converted`. Only `New` can be reviewed (optional note); only `Reviewed` can be converted. Record who reviewed and converted, and when.
-- Work order: `Draft` → `Scheduled`; cancelling the appointment returns it to `Draft`. Every status change is saved in the work order status history with who and when.
-- Later work: declining or cancelling requests, cancelling work orders, and the blueprint's `Cancelled` and `On Hold` work order states.
+- Work order: `Draft` → `Scheduled`; cancelling the appointment returns it to `Draft`. Every status change is saved in the work order status history with who and when. Scenario 3 adds `In progress`, `On hold` and `Completed`, and a later visit's cancellation returns to `On hold`.
+- Later work: declining or cancelling requests, cancelling work orders, and the blueprint's `Cancelled` work order state. (`On hold` is part of Scenario 3.)
 
 Work orders:
 - Converting creates one work order per request (unique), with a `WO-` reference from its own PostgreSQL sequence. Trade type, category, priority, title and description may be corrected at conversion. The original service request is never changed.
@@ -172,6 +172,53 @@ Decisions made while building (approved):
 - Wrong current passwords on change password don't count toward lockout; the endpoint is rate limited per IP instead.
 - My jobs shows a technician's own scheduled appointments for a range of NZ days (default two weeks, at most 31). Technicians see the customer's name and phone, the property address and access notes, and the job details, but not the customer's email.
 - Frontend navigation uses a small built-in hash router (`#/work-orders/{id}`) rather than a routing package.
+
+### Scenario 3: Technician completes the job
+
+Design approved; not yet built. Deliver in six steps, with approval after each: (1) domain and database; (2) start, needs another visit, complete, and the labour, materials and notes API with audit; (3) photos; (4) office additions (Work done, scheduling on-hold work orders, appointment outcomes, list columns and filters, calendar); (5) screens; (6) README and documentation. Tracked in GitHub issue #1; deferred items in #2–#6.
+
+Work order statuses (only these transitions; anything else is rejected with 409):
+- `Draft` → `Scheduled`: an Owner or Administrator schedules the first visit (Scenario 2 rules).
+- `Scheduled` → `In progress`: the current-visit technician starts the job, at or after the appointment's start time. Starting earlier requires rescheduling.
+- `Scheduled` or `In progress` → `On hold`: the current-visit technician marks "Needs another visit" with a reason of up to 500 characters, at or after the appointment's start time. From `Scheduled`, this handles no-access visits without starting the job.
+- `On hold` → `Scheduled`: an Owner or Administrator schedules another visit, with any qualified technician, under the same availability and active-category checks.
+- `In progress` → `Completed`: the current-visit technician completes the job with a summary of up to 4,000 characters. The work order must have at least one labour entry, from any visit.
+- Cancelling an appointment returns the work order to its status before that visit was scheduled: `Draft` for a first visit, `On hold` for a later visit. "Cancel appointment and edit" is offered only on a first visit.
+- Every transition is saved in the work order status history with who, when and the reason. The work order records who first started it and when, and who completed it and when.
+- Completed work orders are read-only for everyone. Reopening and corrections are deferred (#6); this is the explicit rule for reopened jobs that the blueprint asks for.
+
+Appointments:
+- Statuses are `Scheduled`, `Cancelled` and `Completed`. Completing the job or marking "Needs another visit" completes the appointment and records its outcome (`JobCompleted`, or `NeedsAnotherVisit` with the reason), who and when. Starting the job leaves the appointment `Scheduled`.
+- Only `Scheduled` appointments count for overlaps, so finishing early (including a no-access visit) frees the unused slot. Booked times still decide availability: a job running past its booked end does not block new bookings, and overlapping labour across different jobs is not blocked.
+- Office staff cannot reschedule or cancel an in-progress job; the technician uses "Needs another visit" instead. Rescheduling and reassigning remain available for `Scheduled` work orders only.
+- Profile-edit conflicts also include appointments whose work order is `In progress`, even after the booked end.
+
+Access:
+- The current-visit technician (on the work order's `Scheduled` appointment) can start the job, mark it as needing another visit, record work while it is `In progress`, and complete it. They can read every visit's records, but change or delete only their own.
+- In My jobs, technicians can view their own completed visits, read-only: the visit's outcome and the records created up to that visit's completion, but not later records or the work order's later status.
+- Other technicians get 404. A technician acting on an appointment that is no longer current (rescheduled, reassigned or cancelled) gets 409. Office staff can read everything on the work order page, edit only `Draft` work orders, and can only schedule another visit for `On hold` work orders. Office roles get 403 on the technician's endpoints.
+
+Work records accumulate across visits. They can be added only while the work order is `In progress`, and each records who added it, when and during which appointment:
+- Labour: start and end (entered in NZ time, stored in UTC) and an optional note. The end must be after the start, not in the future, and at most 12 hours later. Technicians can change or delete their own entries.
+- Materials: description, quantity (greater than 0, up to 2 decimal places) and unit. Quantities only; prices and costs belong to Scenario 4. Technicians can change or delete their own entries.
+- Notes: up to 2,000 characters, append-only. A correction is added as a new note; notes can't be edited or deleted.
+- Photos: JPEG, PNG or HEIC up to 10 MB, with content checked like request photos, up to 20 per work order, and an optional caption of up to 200 characters. There are no photo type labels; the caption can say "Before" or "After". Technicians can change the caption of, or delete, their own photos. Files go to file storage; metadata goes in PostgreSQL.
+- When completing, or marking "Needs another visit" from `In progress`, the form suggests a labour entry from this visit's start to now if the visit has none. The technician confirms or adjusts it; time is never recorded silently.
+
+Audit:
+- Add audit actions for labour entries changed and deleted, material usages changed and deleted, and job attachments changed (caption) and deleted. Changes record which fields changed, with the old and new times or quantities. Additions are not audited, and notes cannot change. Never copy note text, captions or photo contents into audit records.
+- Nothing is deleted after completion, so later service history (Scenario 5) keeps every note and photo.
+
+Database:
+- `WorkOrders` gains started and completed fields and the completion summary, and the statuses `InProgress`, `OnHold` and `Completed`. `Appointments` gains the `Completed` status, completed fields, `Outcome` and `OutcomeReason`.
+- New tables use the blueprint's names: `LabourEntries`, `MaterialUsages`, `JobNotes` and `JobAttachments`. One migration: `AddJobCompletion`.
+- Technician actions lock the work order row. Office scheduling locks the work order, then the technician (the Scenario 2 order).
+
+Screens:
+- Technicians (phone first): after the appointment's start time, Start job and Needs another visit; while in progress, a work panel to add labour, materials, notes and photos (using the phone camera), and Complete job; read-only completed visits; the status or outcome of each job in My jobs.
+- Business Owners and Administrators: a Work done section on the work order page (labour with total hours, materials, notes, photos, the summary and appointment outcomes); Schedule another visit for `On hold` work orders; Technician and Appointment columns and the new status filters on the Work orders list; completed appointments shown in a completed style on the calendar. On-hold jobs appear in the Work orders list.
+
+Deferred (GitHub issues): offline use (#2), customer signatures (#3), materials catalogue (#4), invoicing (#5), and reopening or correcting completed jobs (#6).
 
 ## 8. Database Principles
 
