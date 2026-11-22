@@ -4,7 +4,9 @@ namespace TradeJobbook.Domain.Scheduling;
 
 /// <summary>
 /// A technician booked for a work order at a set time. Cancelled appointments are kept for history: rescheduling
-/// cancels the old appointment and creates a new one.
+/// cancels the old appointment and creates a new one. A visit that happened is Completed, with its outcome; that is
+/// done only through the work order (<see cref="WorkOrders.WorkOrder.Complete"/> and
+/// <see cref="WorkOrders.WorkOrder.MarkNeedsAnotherVisit"/>), so the two never disagree.
 /// </summary>
 /// <remarks>
 /// This class checks the appointment's own time rules. Whether the technician is available (active, qualified,
@@ -14,6 +16,7 @@ namespace TradeJobbook.Domain.Scheduling;
 public sealed class Appointment
 {
     public const int CancellationReasonMaxLength = 500;
+    public const int OutcomeReasonMaxLength = 500;
 
     public Guid Id { get; private set; }
     public Guid WorkOrderId { get; private set; }
@@ -26,6 +29,12 @@ public sealed class Appointment
     public DateTime? CancelledAtUtc { get; private set; }
     public Guid? CancelledByUserId { get; private set; }
     public string? CancellationReason { get; private set; }
+    public DateTime? CompletedAtUtc { get; private set; }
+    public Guid? CompletedByUserId { get; private set; }
+    public AppointmentOutcome? Outcome { get; private set; }
+
+    /// <summary>Why another visit is needed; null when the job was completed.</summary>
+    public string? OutcomeReason { get; private set; }
 
     // Required by Entity Framework Core when loading from the database.
     private Appointment()
@@ -94,6 +103,9 @@ public sealed class Appointment
 
     public int DurationMinutes => (int)(EndUtc - StartUtc).TotalMinutes;
 
+    /// <summary>True once the appointment's start time has been reached: the earliest a job can be started.</summary>
+    public bool HasStarted(DateTime utcNow) => Guard.Utc(utcNow, nameof(utcNow)) >= StartUtc;
+
     public void Cancel(Guid cancelledByUserId, string reason, DateTime utcNow)
     {
         if (Status != AppointmentStatus.Scheduled)
@@ -109,5 +121,30 @@ public sealed class Appointment
         CancellationReason = cancellationReason;
         CancelledAtUtc = cancelledAt;
         Status = AppointmentStatus.Cancelled;
+    }
+
+    /// <summary>The job was completed on this visit. Called only by the work order.</summary>
+    internal void Complete(Guid completedByUserId, DateTime utcNow) =>
+        Finish(AppointmentOutcome.JobCompleted, reason: null, completedByUserId, utcNow);
+
+    /// <summary>The job needs another visit; the reason is required. Called only by the work order.</summary>
+    internal void MarkNeedsAnotherVisit(Guid completedByUserId, string reason, DateTime utcNow) =>
+        Finish(AppointmentOutcome.NeedsAnotherVisit, Guard.Required(reason, OutcomeReasonMaxLength, "Reason"), completedByUserId, utcNow);
+
+    private void Finish(AppointmentOutcome outcome, string? reason, Guid completedByUserId, DateTime utcNow)
+    {
+        if (Status != AppointmentStatus.Scheduled)
+        {
+            throw new DomainException("This visit is no longer scheduled.");
+        }
+
+        var completedBy = Guard.NotEmpty(completedByUserId, "Completed by");
+        var completedAt = Guard.Utc(utcNow, "Completion date");
+
+        CompletedByUserId = completedBy;
+        CompletedAtUtc = completedAt;
+        Outcome = outcome;
+        OutcomeReason = reason;
+        Status = AppointmentStatus.Completed;
     }
 }

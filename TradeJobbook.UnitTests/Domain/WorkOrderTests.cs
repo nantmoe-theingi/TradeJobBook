@@ -202,7 +202,7 @@ public class WorkOrderTests
         var exception = Assert.Throws<DomainException>(() => workOrder.Edit(
             _plumbing, _blockedDrain, ServiceRequestPriority.Urgent, "Blocked sink", "Kitchen sink is blocked", 60));
 
-        Assert.Contains("Cancel the appointment first", exception.Message);
+        Assert.Equal("Only a draft work order can be edited.", exception.Message);
         Assert.Equal(ServiceRequestPriority.Normal, workOrder.Priority);
     }
 
@@ -228,14 +228,14 @@ public class WorkOrderTests
     }
 
     [Fact]
-    public void MarkScheduled_ThenReturnToDraft_RecordsEachChangeWithWhoAndWhen()
+    public void MarkScheduled_ThenReturnToUnscheduled_RecordsEachChangeWithWhoAndWhen()
     {
         var workOrder = Convert();
         var scheduledAt = TestData.UtcNow.AddMinutes(5);
         var cancelledAt = TestData.UtcNow.AddMinutes(10);
 
         workOrder.MarkScheduled(TestData.AdminUserId, scheduledAt);
-        workOrder.ReturnToDraft(OtherAdminUserId, "Customer away", cancelledAt);
+        workOrder.ReturnToUnscheduled(OtherAdminUserId, "Customer away", cancelledAt);
 
         Assert.Equal(WorkOrderStatus.Draft, workOrder.Status);
         Assert.Collection(
@@ -265,11 +265,11 @@ public class WorkOrderTests
     }
 
     [Fact]
-    public void ReturnToDraft_WhenDraft_Throws()
+    public void ReturnToUnscheduled_WhenDraft_Throws()
     {
         var workOrder = Convert();
 
-        Assert.Throws<DomainException>(() => workOrder.ReturnToDraft(TestData.AdminUserId, null, TestData.UtcNow));
+        Assert.Throws<DomainException>(() => workOrder.ReturnToUnscheduled(TestData.AdminUserId, null, TestData.UtcNow));
         Assert.Single(workOrder.StatusHistory);
     }
 

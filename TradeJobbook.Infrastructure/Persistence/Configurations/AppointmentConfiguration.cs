@@ -24,7 +24,20 @@ internal sealed class AppointmentConfiguration : IEntityTypeConfiguration<Appoin
     public void Configure(EntityTypeBuilder<Appointment> builder)
     {
         builder.ToTable("Appointments", table =>
-            table.HasCheckConstraint("CK_Appointments_EndAfterStart", "\"EndUtc\" > \"StartUtc\""));
+        {
+            table.HasCheckConstraint("CK_Appointments_EndAfterStart", "\"EndUtc\" > \"StartUtc\"");
+
+            // A completed appointment always records its outcome and who completed it, and only a completed one does.
+            table.HasCheckConstraint(
+                "CK_Appointments_Completion",
+                $"(\"Status\" = '{nameof(AppointmentStatus.Completed)}') = " +
+                "(\"Outcome\" IS NOT NULL AND \"CompletedAtUtc\" IS NOT NULL AND \"CompletedByUserId\" IS NOT NULL)");
+
+            // "Needs another visit" always has its reason.
+            table.HasCheckConstraint(
+                "CK_Appointments_OutcomeReason",
+                $"(\"Outcome\" = '{nameof(AppointmentOutcome.NeedsAnotherVisit)}') = (\"OutcomeReason\" IS NOT NULL)");
+        });
 
         builder.HasKey(a => a.Id);
         builder.Property(a => a.Id).ValueGeneratedNever();
@@ -34,6 +47,8 @@ internal sealed class AppointmentConfiguration : IEntityTypeConfiguration<Appoin
         builder.Property(a => a.Status).IsRequired().HasConversion<string>().HasMaxLength(EnumMaxLength);
         builder.Property(a => a.CreatedAtUtc).IsRequired();
         builder.Property(a => a.CancellationReason).HasMaxLength(Appointment.CancellationReasonMaxLength);
+        builder.Property(a => a.Outcome).HasConversion<string>().HasMaxLength(EnumMaxLength);
+        builder.Property(a => a.OutcomeReason).HasMaxLength(Appointment.OutcomeReasonMaxLength);
 
         builder.HasIndex(a => a.WorkOrderId)
             .IsUnique()
@@ -64,6 +79,11 @@ internal sealed class AppointmentConfiguration : IEntityTypeConfiguration<Appoin
         builder.HasOne<ApplicationUser>()
             .WithMany()
             .HasForeignKey(a => a.CancelledByUserId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<ApplicationUser>()
+            .WithMany()
+            .HasForeignKey(a => a.CompletedByUserId)
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

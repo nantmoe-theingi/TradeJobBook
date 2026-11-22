@@ -134,7 +134,7 @@ public sealed class SchedulingPersistenceTests : IAsyncLifetime
         {
             var tracked = await db.WorkOrders.Include(w => w.StatusHistory).SingleAsync(w => w.Id == workOrder.Id);
             tracked.MarkScheduled(_adminId, Now.AddMinutes(1));
-            tracked.ReturnToDraft(_adminId, "Customer away", Now.AddMinutes(2));
+            tracked.ReturnToUnscheduled(_adminId, "Customer away", Now.AddMinutes(2));
             await db.SaveChangesAsync();
         });
 

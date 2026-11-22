@@ -316,6 +316,12 @@ namespace TradeJobbook.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("CancelledByUserId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CompletedByUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -324,6 +330,14 @@ namespace TradeJobbook.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTime>("EndUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Outcome")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("OutcomeReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<DateTime>("StartUtc")
                         .HasColumnType("timestamp with time zone");
@@ -343,6 +357,8 @@ namespace TradeJobbook.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CancelledByUserId");
 
+                    b.HasIndex("CompletedByUserId");
+
                     b.HasIndex("CreatedByUserId");
 
                     b.HasIndex("WorkOrderId")
@@ -354,7 +370,11 @@ namespace TradeJobbook.Infrastructure.Persistence.Migrations
 
                     b.ToTable("Appointments", null, t =>
                         {
+                            t.HasCheckConstraint("CK_Appointments_Completion", "(\"Status\" = 'Completed') = (\"Outcome\" IS NOT NULL AND \"CompletedAtUtc\" IS NOT NULL AND \"CompletedByUserId\" IS NOT NULL)");
+
                             t.HasCheckConstraint("CK_Appointments_EndAfterStart", "\"EndUtc\" > \"StartUtc\"");
+
+                            t.HasCheckConstraint("CK_Appointments_OutcomeReason", "(\"Outcome\" = 'NeedsAnotherVisit') = (\"OutcomeReason\" IS NOT NULL)");
                         });
                 });
 
@@ -709,10 +729,202 @@ namespace TradeJobbook.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("TradeJobbook.Domain.WorkOrders.JobAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AppointmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Caption")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("FileSizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("OriginalFileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("StoragePath")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid>("WorkOrderId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AppointmentId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("WorkOrderId", "CreatedAtUtc");
+
+                    b.ToTable("JobAttachments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_JobAttachments_FileSize", "\"FileSizeBytes\" > 0 AND \"FileSizeBytes\" <= 10485760");
+                        });
+                });
+
+            modelBuilder.Entity("TradeJobbook.Domain.WorkOrders.JobNote", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AppointmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<Guid>("WorkOrderId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AppointmentId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("WorkOrderId", "CreatedAtUtc");
+
+                    b.ToTable("JobNotes", (string)null);
+                });
+
+            modelBuilder.Entity("TradeJobbook.Domain.WorkOrders.LabourEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AppointmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("EndUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime>("StartUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("TechnicianId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("WorkOrderId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AppointmentId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("TechnicianId", "StartUtc");
+
+                    b.HasIndex("WorkOrderId", "StartUtc");
+
+                    b.ToTable("LabourEntries", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_LabourEntries_EndAfterStart", "\"EndUtc\" > \"StartUtc\"");
+
+                            t.HasCheckConstraint("CK_LabourEntries_MaxDuration", "\"EndUtc\" - \"StartUtc\" <= interval '12 hours'");
+                        });
+                });
+
+            modelBuilder.Entity("TradeJobbook.Domain.WorkOrders.MaterialUsage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AppointmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid>("WorkOrderId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AppointmentId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("WorkOrderId");
+
+                    b.ToTable("MaterialUsages", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MaterialUsages_QuantityPositive", "\"Quantity\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("TradeJobbook.Domain.WorkOrders.WorkOrder", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CompletedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("CompletedVisitCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("CompletionSummary")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -756,6 +968,12 @@ namespace TradeJobbook.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ServiceRequestId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("StartedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("StartedByUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -771,6 +989,8 @@ namespace TradeJobbook.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CompletedByUserId");
+
                     b.HasIndex("CreatedByUserId");
 
                     b.HasIndex("CustomerId");
@@ -785,12 +1005,18 @@ namespace TradeJobbook.Infrastructure.Persistence.Migrations
                     b.HasIndex("ServiceRequestId")
                         .IsUnique();
 
+                    b.HasIndex("StartedByUserId");
+
                     b.HasIndex("Status");
 
                     b.HasIndex("TradeTypeId");
 
                     b.ToTable("WorkOrders", null, t =>
                         {
+                            t.HasCheckConstraint("CK_WorkOrders_CompletedVisitCount", "\"CompletedVisitCount\" >= 0");
+
+                            t.HasCheckConstraint("CK_WorkOrders_Completion", "(\"Status\" = 'Completed') = (\"CompletedAtUtc\" IS NOT NULL AND \"CompletedByUserId\" IS NOT NULL AND \"CompletionSummary\" IS NOT NULL)");
+
                             t.HasCheckConstraint("CK_WorkOrders_EstimatedDuration", "\"EstimatedDurationMinutes\" BETWEEN 15 AND 600 AND \"EstimatedDurationMinutes\" % 15 = 0");
                         });
                 });
@@ -982,6 +1208,11 @@ namespace TradeJobbook.Infrastructure.Persistence.Migrations
 
                     b.HasOne("TradeJobbook.Infrastructure.Identity.ApplicationUser", null)
                         .WithMany()
+                        .HasForeignKey("CompletedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("TradeJobbook.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
                         .HasForeignKey("CreatedByUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
@@ -1096,8 +1327,103 @@ namespace TradeJobbook.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("TradeJobbook.Domain.WorkOrders.JobAttachment", b =>
+                {
+                    b.HasOne("TradeJobbook.Domain.Scheduling.Appointment", null)
+                        .WithMany()
+                        .HasForeignKey("AppointmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TradeJobbook.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TradeJobbook.Domain.WorkOrders.WorkOrder", null)
+                        .WithMany("Attachments")
+                        .HasForeignKey("WorkOrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TradeJobbook.Domain.WorkOrders.JobNote", b =>
+                {
+                    b.HasOne("TradeJobbook.Domain.Scheduling.Appointment", null)
+                        .WithMany()
+                        .HasForeignKey("AppointmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TradeJobbook.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TradeJobbook.Domain.WorkOrders.WorkOrder", null)
+                        .WithMany("Notes")
+                        .HasForeignKey("WorkOrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TradeJobbook.Domain.WorkOrders.LabourEntry", b =>
+                {
+                    b.HasOne("TradeJobbook.Domain.Scheduling.Appointment", null)
+                        .WithMany()
+                        .HasForeignKey("AppointmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TradeJobbook.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TradeJobbook.Domain.Technicians.Technician", null)
+                        .WithMany()
+                        .HasForeignKey("TechnicianId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TradeJobbook.Domain.WorkOrders.WorkOrder", null)
+                        .WithMany("LabourEntries")
+                        .HasForeignKey("WorkOrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TradeJobbook.Domain.WorkOrders.MaterialUsage", b =>
+                {
+                    b.HasOne("TradeJobbook.Domain.Scheduling.Appointment", null)
+                        .WithMany()
+                        .HasForeignKey("AppointmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TradeJobbook.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TradeJobbook.Domain.WorkOrders.WorkOrder", null)
+                        .WithMany("MaterialUsages")
+                        .HasForeignKey("WorkOrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("TradeJobbook.Domain.WorkOrders.WorkOrder", b =>
                 {
+                    b.HasOne("TradeJobbook.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("CompletedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("TradeJobbook.Infrastructure.Identity.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("CreatedByUserId")
@@ -1127,6 +1453,11 @@ namespace TradeJobbook.Infrastructure.Persistence.Migrations
                         .HasForeignKey("TradeJobbook.Domain.WorkOrders.WorkOrder", "ServiceRequestId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("TradeJobbook.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("StartedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("TradeJobbook.Domain.Trades.TradeType", null)
                         .WithMany()
@@ -1166,6 +1497,14 @@ namespace TradeJobbook.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("TradeJobbook.Domain.WorkOrders.WorkOrder", b =>
                 {
+                    b.Navigation("Attachments");
+
+                    b.Navigation("LabourEntries");
+
+                    b.Navigation("MaterialUsages");
+
+                    b.Navigation("Notes");
+
                     b.Navigation("StatusHistory");
                 });
 #pragma warning restore 612, 618

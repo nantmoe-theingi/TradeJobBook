@@ -1,11 +1,15 @@
 namespace TradeJobbook.Domain.WorkOrders;
 
 /// <summary>
-/// Scenario 2 statuses. Draft means not yet scheduled; cancelling the appointment returns a work order to Draft.
-/// Scenario 3 adds the in-progress and completed statuses; Cancelled and On Hold are later work.
+/// Draft → Scheduled → InProgress → Completed, with OnHold for a job that needs another visit (OnHold → Scheduled when
+/// the next visit is booked). Cancelling an appointment returns a work order to Draft, or to OnHold if it has had an
+/// earlier visit. Completed is final. Cancelled is later work.
 /// </summary>
 public enum WorkOrderStatus
 {
     Draft = 1,
-    Scheduled = 2
+    Scheduled = 2,
+    InProgress = 3,
+    OnHold = 4,
+    Completed = 5
 }

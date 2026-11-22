@@ -186,4 +186,23 @@ public class AppointmentTests
         Assert.Throws<DomainException>(() => Appointment.ValidateSlot(TomorrowNineAmNz.AddMinutes(10), 60, TestData.UtcNow));
         Assert.Throws<DomainException>(() => Appointment.ValidateSlot(TestData.UtcNow.AddHours(-1), 60, TestData.UtcNow));
     }
+
+    [Fact]
+    public void HasStarted_IsTrueFromTheStartTime()
+    {
+        var appointment = Schedule();
+
+        Assert.False(appointment.HasStarted(TomorrowNineAmNz.AddSeconds(-1)));
+        Assert.True(appointment.HasStarted(TomorrowNineAmNz));
+        Assert.True(appointment.HasStarted(TomorrowNineAmNz.AddHours(3)));
+    }
+
+    [Fact]
+    public void ANewAppointment_HasNoOutcome()
+    {
+        var appointment = Schedule();
+
+        Assert.Null(appointment.Outcome);
+        Assert.Null(appointment.CompletedAtUtc);
+    }
 }

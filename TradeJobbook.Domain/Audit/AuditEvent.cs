@@ -67,5 +67,11 @@ public enum AuditAction
     TechnicianTimeOffRemoved = 8,
     TechnicianDeactivated = 9,
     TechnicianReactivated = 10,
-    WorkOrderEdited = 11
+    WorkOrderEdited = 11,
+    LabourEntryChanged = 12,
+    LabourEntryDeleted = 13,
+    MaterialUsageChanged = 14,
+    MaterialUsageDeleted = 15,
+    JobAttachmentChanged = 16,
+    JobAttachmentDeleted = 17
 }

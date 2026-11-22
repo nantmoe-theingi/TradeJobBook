@@ -8,13 +8,12 @@ namespace TradeJobbook.Domain.ServiceRequests;
 /// </summary>
 public sealed class ServiceRequestAttachment
 {
-    public const int OriginalFileNameMaxLength = 255;
-    public const int StoragePathMaxLength = 500;
-    public const int ContentTypeMaxLength = 100;
-    public const long MaxFileSizeBytes = 10 * 1024 * 1024;
+    public const int OriginalFileNameMaxLength = PhotoFile.OriginalFileNameMaxLength;
+    public const int StoragePathMaxLength = PhotoFile.StoragePathMaxLength;
+    public const int ContentTypeMaxLength = PhotoFile.ContentTypeMaxLength;
+    public const long MaxFileSizeBytes = PhotoFile.MaxFileSizeBytes;
 
-    public static readonly IReadOnlySet<string> AllowedContentTypes =
-        new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "image/jpeg", "image/png", "image/heic" };
+    public static readonly IReadOnlySet<string> AllowedContentTypes = PhotoFile.AllowedContentTypes;
 
     public Guid Id { get; private set; }
     public Guid ServiceRequestId { get; private set; }
@@ -37,22 +36,7 @@ public sealed class ServiceRequestAttachment
         long fileSizeBytes,
         DateTime utcNow)
     {
-        var normalisedContentType = Guard.Required(contentType, ContentTypeMaxLength, "Content type").ToLowerInvariant();
-
-        if (!AllowedContentTypes.Contains(normalisedContentType))
-        {
-            throw new DomainException("Only JPEG, PNG, and HEIC photos can be attached.");
-        }
-
-        if (fileSizeBytes <= 0)
-        {
-            throw new DomainException("Photo file is empty.");
-        }
-
-        if (fileSizeBytes > MaxFileSizeBytes)
-        {
-            throw new DomainException("Each photo must be 10 MB or smaller.");
-        }
+        var normalisedContentType = PhotoFile.Validate(contentType, fileSizeBytes);
 
         return new ServiceRequestAttachment
         {

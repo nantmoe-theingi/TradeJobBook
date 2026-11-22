@@ -34,6 +34,10 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
     public DbSet<ServiceRequestAttachment> ServiceRequestAttachments => Set<ServiceRequestAttachment>();
     public DbSet<WorkOrder> WorkOrders => Set<WorkOrder>();
     public DbSet<WorkOrderStatusChange> WorkOrderStatusHistory => Set<WorkOrderStatusChange>();
+    public DbSet<LabourEntry> LabourEntries => Set<LabourEntry>();
+    public DbSet<MaterialUsage> MaterialUsages => Set<MaterialUsage>();
+    public DbSet<JobNote> JobNotes => Set<JobNote>();
+    public DbSet<JobAttachment> JobAttachments => Set<JobAttachment>();
     public DbSet<Technician> Technicians => Set<Technician>();
     public DbSet<Appointment> Appointments => Set<Appointment>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();

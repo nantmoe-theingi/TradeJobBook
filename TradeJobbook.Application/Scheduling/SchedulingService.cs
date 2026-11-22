@@ -156,7 +156,7 @@ public sealed class SchedulingService
             var current = await GetCurrentAppointmentAsync(workOrder, "This work order has no scheduled appointment to cancel.", ct);
 
             current.Cancel(actorUserId, reason ?? string.Empty, utcNow);
-            workOrder.ReturnToDraft(actorUserId, reason, utcNow);
+            workOrder.ReturnToUnscheduled(actorUserId, reason, utcNow);
 
             await _unitOfWork.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
