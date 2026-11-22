@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using TradeJobbook.Application.Technicians;
 using TradeJobbook.Domain.Technicians;
+using TradeJobbook.Domain.WorkOrders;
 
 namespace TradeJobbook.Application.Audit;
 
@@ -22,6 +23,32 @@ public static class AuditDetails
 
     public static string WorkingHoursChanged(IEnumerable<WorkingHoursBlock> before, IEnumerable<WorkingHoursBlock> after) =>
         Serialize(new { before = Describe(before), after = Describe(after) });
+
+    /// <summary>Which fields of a labour entry changed, with its times before and after. The note's text is never copied.</summary>
+    public static string LabourEntryChanged(Guid labourEntryId, LabourEntryChange change) => Serialize(new
+    {
+        labourEntryId,
+        fields = change.ChangedFields,
+        before = new { startUtc = change.OldStartUtc, endUtc = change.OldEndUtc },
+        after = new { startUtc = change.NewStartUtc, endUtc = change.NewEndUtc }
+    });
+
+    /// <summary>A deleted labour entry's times. The note's text is never copied.</summary>
+    public static string LabourEntryDeleted(LabourEntry entry) =>
+        Serialize(new { labourEntryId = entry.Id, startUtc = entry.StartUtc, endUtc = entry.EndUtc });
+
+    /// <summary>Which fields of a material usage changed, with its quantity before and after. Descriptions and units aren't copied.</summary>
+    public static string MaterialUsageChanged(Guid materialUsageId, MaterialUsageChange change) => Serialize(new
+    {
+        materialUsageId,
+        fields = change.ChangedFields,
+        before = new { quantity = change.OldQuantity },
+        after = new { quantity = change.NewQuantity }
+    });
+
+    /// <summary>A deleted material usage's quantity. Descriptions and units aren't copied.</summary>
+    public static string MaterialUsageDeleted(MaterialUsage usage) =>
+        Serialize(new { materialUsageId = usage.Id, quantity = usage.Quantity });
 
     /// <summary>The time range only. The reason is private and deliberately left out.</summary>
     public static string TimeOff(DateTime startUtc, DateTime endUtc) =>

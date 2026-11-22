@@ -70,6 +70,16 @@ internal sealed class AppointmentRepository : IAppointmentRepository
     public Task<MyJob?> GetJobForTechnicianAsync(Guid technicianId, Guid appointmentId, CancellationToken ct) =>
         Jobs(a => a.TechnicianId == technicianId && a.Id == appointmentId).SingleOrDefaultAsync(ct);
 
+    public Task<AppointmentOwnership?> GetOwnershipAsync(Guid appointmentId, CancellationToken ct) =>
+        _dbContext.Appointments
+            .AsNoTracking()
+            .Where(a => a.Id == appointmentId)
+            .Select(a => new AppointmentOwnership(a.WorkOrderId, a.TechnicianId, a.Status))
+            .SingleOrDefaultAsync(ct);
+
+    public Task<Appointment?> GetForChangeAsync(Guid appointmentId, CancellationToken ct) =>
+        _dbContext.Appointments.SingleOrDefaultAsync(a => a.Id == appointmentId, ct);
+
     public Task<Appointment?> GetScheduledForWorkOrderAsync(Guid workOrderId, CancellationToken ct) =>
         _dbContext.Appointments.SingleOrDefaultAsync(
             a => a.WorkOrderId == workOrderId && a.Status == AppointmentStatus.Scheduled, ct);
@@ -81,10 +91,12 @@ internal sealed class AppointmentRepository : IAppointmentRepository
         _dbContext.Appointments.Add(appointment);
     }
 
-    /// <summary>Scheduled appointments matching the filter, with the job details a technician needs.</summary>
+    /// <summary>
+    /// Scheduled and completed (not cancelled) appointments matching the filter, with the job details a technician needs.
+    /// </summary>
     private IQueryable<MyJob> Jobs(System.Linq.Expressions.Expression<Func<Appointment, bool>> filter) =>
         from appointment in _dbContext.Appointments.AsNoTracking()
-            .Where(a => a.Status == AppointmentStatus.Scheduled)
+            .Where(a => a.Status == AppointmentStatus.Scheduled || a.Status == AppointmentStatus.Completed)
             .Where(filter)
         join workOrder in _dbContext.WorkOrders on appointment.WorkOrderId equals workOrder.Id
         join tradeType in _dbContext.TradeTypes on workOrder.TradeTypeId equals tradeType.Id
@@ -106,7 +118,13 @@ internal sealed class AppointmentRepository : IAppointmentRepository
             DisplayFormat.CustomerName(customer.FirstName, customer.LastName, customer.CompanyName),
             customer.Phone,
             DisplayFormat.Address(property.StreetAddress, property.Suburb, property.City, property.Postcode),
-            property.AccessNotes);
+            property.AccessNotes,
+            appointment.Status,
+            appointment.Outcome,
+            appointment.OutcomeReason,
+            appointment.CompletedAtUtc,
+            workOrder.Status,
+            workOrder.CompletionSummary);
 
     /// <summary>Scheduled appointments matching the filter, with their work order's reference and category.</summary>
     private IQueryable<BookedAppointment> Booked(System.Linq.Expressions.Expression<Func<Appointment, bool>> filter) =>

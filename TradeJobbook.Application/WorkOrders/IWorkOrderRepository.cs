@@ -1,3 +1,4 @@
+using TradeJobbook.Application.Scheduling;
 using TradeJobbook.Domain.WorkOrders;
 
 namespace TradeJobbook.Application.WorkOrders;
@@ -21,6 +22,18 @@ public interface IWorkOrderRepository
     /// its appointment, so two of those can't run at once. Must be called inside a transaction.
     /// </summary>
     Task<WorkOrder?> GetForSchedulingAsync(Guid workOrderId, CancellationToken ct);
+
+    /// <summary>
+    /// Locks the work order's row until the current transaction ends, then loads it with its labour, materials, notes and
+    /// photos, for a technician's action. Must be called inside a transaction.
+    /// </summary>
+    Task<WorkOrder?> GetWithRecordsForUpdateAsync(Guid workOrderId, CancellationToken ct);
+
+    /// <summary>
+    /// The work order's labour, materials and notes with who recorded them, oldest first; when
+    /// <paramref name="createdUpToUtc"/> is given, only records created up to then.
+    /// </summary>
+    Task<JobRecordRows> GetJobRecordsAsync(Guid workOrderId, DateTime? createdUpToUtc, CancellationToken ct);
 
     /// <summary>Adds the work order (with its first status history entry) to the current unit of work.</summary>
     void Add(WorkOrder workOrder);

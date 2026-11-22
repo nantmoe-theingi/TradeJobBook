@@ -1,6 +1,7 @@
 using TradeJobbook.Domain.ServiceRequests;
 using TradeJobbook.Domain.Scheduling;
 using TradeJobbook.Domain.Technicians;
+using TradeJobbook.Domain.WorkOrders;
 
 namespace TradeJobbook.Application.Scheduling;
 
@@ -46,9 +47,13 @@ public sealed record TechnicianWeek(
 public sealed record TimeOffPeriod(Guid Id, DateTime StartUtc, DateTime EndUtc);
 
 /// <summary>
-/// One of a technician's own scheduled appointments, with what they need to do the job. The customer's email address
-/// is deliberately left out: technicians get only the name and phone.
+/// One of a technician's own visits (scheduled or completed), with what they need to do the job. The customer's email
+/// address is deliberately left out: technicians get only the name and phone.
 /// </summary>
+/// <remarks>
+/// For a completed visit, <see cref="WorkOrderStatus"/> and <see cref="CompletionSummary"/> show the job as that visit
+/// left it (Completed, or OnHold for "needs another visit"), never what happened on later visits.
+/// </remarks>
 public sealed record MyJob(
     Guid AppointmentId,
     Guid WorkOrderId,
@@ -63,7 +68,38 @@ public sealed record MyJob(
     string CustomerName,
     string? CustomerPhone,
     string PropertyAddress,
-    string? AccessNotes);
+    string? AccessNotes,
+    AppointmentStatus AppointmentStatus,
+    AppointmentOutcome? Outcome,
+    string? OutcomeReason,
+    DateTime? CompletedAtUtc,
+    WorkOrderStatus WorkOrderStatus,
+    string? CompletionSummary);
+
+/// <summary>A visit with the work records the technician may see on it.</summary>
+public sealed record MyJobDetails(MyJob Job, IReadOnlyList<LabourRecord> Labour, IReadOnlyList<MaterialRecord> Materials, IReadOnlyList<NoteRecord> Notes);
+
+/// <summary>A labour entry; <see cref="IsOwn"/> says whether the viewer recorded it (and so may change it).</summary>
+public sealed record LabourRecord(
+    Guid Id, Guid AppointmentId, DateTime StartUtc, DateTime EndUtc, string? Note, string RecordedByName, DateTime CreatedAtUtc, bool IsOwn);
+
+public sealed record MaterialRecord(
+    Guid Id, Guid AppointmentId, string Description, decimal Quantity, string Unit, string RecordedByName, DateTime CreatedAtUtc, bool IsOwn);
+
+/// <summary>A note. Notes are append-only, so none can be changed.</summary>
+public sealed record NoteRecord(Guid Id, Guid AppointmentId, string Text, string RecordedByName, DateTime CreatedAtUtc);
+
+/// <summary>A work order's labour, materials and notes as stored, with who recorded each.</summary>
+public sealed record JobRecordRows(
+    IReadOnlyList<JobRecordRow<LabourEntryData>> Labour,
+    IReadOnlyList<JobRecordRow<MaterialUsageData>> Materials,
+    IReadOnlyList<JobRecordRow<string>> Notes);
+
+public sealed record JobRecordRow<T>(Guid Id, Guid AppointmentId, T Data, Guid RecordedByUserId, string RecordedByName, DateTime CreatedAtUtc);
+
+public sealed record LabourEntryData(DateTime StartUtc, DateTime EndUtc, string? Note);
+
+public sealed record MaterialUsageData(string Description, decimal Quantity, string Unit);
 
 /// <summary>A technician's jobs for a run of New Zealand days (inclusive), earliest first.</summary>
 public sealed record MyJobs(DateOnly From, DateOnly To, IReadOnlyList<MyJob> Jobs);

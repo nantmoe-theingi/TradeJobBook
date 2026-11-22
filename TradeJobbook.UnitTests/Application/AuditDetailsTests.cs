@@ -1,6 +1,7 @@
 using System.Text.Json;
 using TradeJobbook.Application.Audit;
 using TradeJobbook.Domain.Technicians;
+using TradeJobbook.Domain.WorkOrders;
 
 namespace TradeJobbook.UnitTests.Application;
 
@@ -49,5 +50,35 @@ public class AuditDetailsTests
     public void ChangedFields_RecordsFieldNamesOnly()
     {
         Assert.Equal("""{"fields":["DisplayName","Phone"]}""", AuditDetails.ChangedFields(["DisplayName", "Phone"]));
+    }
+
+    [Fact]
+    public void LabourEntryChanged_RecordsTheFieldsAndTimesBeforeAndAfter_ButNotTheNote()
+    {
+        var id = Guid.NewGuid();
+        var before = new DateTime(2026, 11, 22, 20, 0, 0, DateTimeKind.Utc);
+        var change = new LabourEntryChange(["Start", "Note"], before, before.AddHours(1), before.AddMinutes(-10), before.AddHours(1));
+
+        var json = JsonDocument.Parse(AuditDetails.LabourEntryChanged(id, change)).RootElement;
+
+        Assert.Equal(new[] { "labourEntryId", "fields", "before", "after" }, json.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(id, json.GetProperty("labourEntryId").GetGuid());
+        Assert.Equal(new[] { "Start", "Note" }, json.GetProperty("fields").EnumerateArray().Select(f => f.GetString()));
+        Assert.Equal(new[] { "startUtc", "endUtc" }, json.GetProperty("before").EnumerateObject().Select(p => p.Name));
+        Assert.Equal(before.AddMinutes(-10), json.GetProperty("after").GetProperty("startUtc").GetDateTime().ToUniversalTime());
+    }
+
+    [Fact]
+    public void MaterialUsageChanged_RecordsTheQuantityBeforeAndAfter_ButNoDescriptionOrUnit()
+    {
+        var change = new MaterialUsageChange(["Description", "Quantity", "Unit"], 2m, "secret-unit", 2.5m, "other-unit");
+
+        var json = AuditDetails.MaterialUsageChanged(Guid.NewGuid(), change);
+
+        var root = JsonDocument.Parse(json).RootElement;
+        Assert.Equal((2m, 2.5m), (root.GetProperty("before").GetProperty("quantity").GetDecimal(), root.GetProperty("after").GetProperty("quantity").GetDecimal()));
+        Assert.Contains("Unit", root.GetProperty("fields").EnumerateArray().Select(f => f.GetString())); // the field name only
+        Assert.DoesNotContain("secret", json);
+        Assert.DoesNotContain("other-unit", json);
     }
 }

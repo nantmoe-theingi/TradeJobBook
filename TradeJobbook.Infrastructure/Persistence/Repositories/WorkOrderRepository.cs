@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using TradeJobbook.Application.Common;
+using TradeJobbook.Application.Scheduling;
 using TradeJobbook.Application.WorkOrders;
 using TradeJobbook.Domain.Scheduling;
 using TradeJobbook.Domain.WorkOrders;
@@ -182,6 +183,54 @@ internal sealed class WorkOrderRepository : IWorkOrderRepository
             $"SELECT 1 FROM \"WorkOrders\" WHERE \"Id\" = {workOrderId} FOR UPDATE", ct);
 
         return await _dbContext.WorkOrders.SingleOrDefaultAsync(w => w.Id == workOrderId, ct);
+    }
+
+    public async Task<WorkOrder?> GetWithRecordsForUpdateAsync(Guid workOrderId, CancellationToken ct)
+    {
+        // Row lock held until the surrounding transaction commits or rolls back.
+        await _dbContext.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT 1 FROM \"WorkOrders\" WHERE \"Id\" = {workOrderId} FOR UPDATE", ct);
+
+        return await _dbContext.WorkOrders
+            .AsSplitQuery()
+            .Include(w => w.LabourEntries)
+            .Include(w => w.MaterialUsages)
+            .Include(w => w.Notes)
+            .Include(w => w.Attachments)
+            .SingleOrDefaultAsync(w => w.Id == workOrderId, ct);
+    }
+
+    public async Task<JobRecordRows> GetJobRecordsAsync(Guid workOrderId, DateTime? createdUpToUtc, CancellationToken ct)
+    {
+
+        var labour = await _dbContext.LabourEntries.AsNoTracking()
+            .Where(e => e.WorkOrderId == workOrderId && (createdUpToUtc == null || e.CreatedAtUtc <= createdUpToUtc))
+            .OrderBy(e => e.StartUtc).ThenBy(e => e.CreatedAtUtc)
+            .ToListAsync(ct);
+        var materials = await _dbContext.MaterialUsages.AsNoTracking()
+            .Where(m => m.WorkOrderId == workOrderId && (createdUpToUtc == null || m.CreatedAtUtc <= createdUpToUtc))
+            .OrderBy(m => m.CreatedAtUtc)
+            .ToListAsync(ct);
+        var notes = await _dbContext.JobNotes.AsNoTracking()
+            .Where(n => n.WorkOrderId == workOrderId && (createdUpToUtc == null || n.CreatedAtUtc <= createdUpToUtc))
+            .OrderBy(n => n.CreatedAtUtc)
+            .ToListAsync(ct);
+
+        var names = await JobLookups.UserNamesAsync(
+            _dbContext,
+            labour.Select(e => (Guid?)e.CreatedByUserId)
+                .Concat(materials.Select(m => (Guid?)m.CreatedByUserId))
+                .Concat(notes.Select(n => (Guid?)n.CreatedByUserId)),
+            ct);
+        string NameOf(Guid userId) => names.GetValueOrDefault(userId, string.Empty);
+
+        return new JobRecordRows(
+            labour.Select(e => new JobRecordRow<LabourEntryData>(
+                e.Id, e.AppointmentId, new LabourEntryData(e.StartUtc, e.EndUtc, e.Note), e.CreatedByUserId, NameOf(e.CreatedByUserId), e.CreatedAtUtc)).ToList(),
+            materials.Select(m => new JobRecordRow<MaterialUsageData>(
+                m.Id, m.AppointmentId, new MaterialUsageData(m.Description, m.Quantity, m.Unit), m.CreatedByUserId, NameOf(m.CreatedByUserId), m.CreatedAtUtc)).ToList(),
+            notes.Select(n => new JobRecordRow<string>(
+                n.Id, n.AppointmentId, n.Text, n.CreatedByUserId, NameOf(n.CreatedByUserId), n.CreatedAtUtc)).ToList());
     }
 
     public void Add(WorkOrder workOrder)
