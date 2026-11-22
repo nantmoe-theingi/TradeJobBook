@@ -45,6 +45,29 @@ public sealed record TechnicianWeek(
 
 public sealed record TimeOffPeriod(Guid Id, DateTime StartUtc, DateTime EndUtc);
 
+/// <summary>
+/// One of a technician's own scheduled appointments, with what they need to do the job. The customer's email address
+/// is deliberately left out: technicians get only the name and phone.
+/// </summary>
+public sealed record MyJob(
+    Guid AppointmentId,
+    Guid WorkOrderId,
+    string WorkOrderReferenceNumber,
+    DateTime StartUtc,
+    DateTime EndUtc,
+    string Title,
+    string Description,
+    ServiceRequestPriority Priority,
+    string TradeTypeName,
+    string ServiceCategoryName,
+    string CustomerName,
+    string? CustomerPhone,
+    string PropertyAddress,
+    string? AccessNotes);
+
+/// <summary>A technician's jobs for a run of New Zealand days (inclusive), earliest first.</summary>
+public sealed record MyJobs(DateOnly From, DateOnly To, IReadOnlyList<MyJob> Jobs);
+
 /// <summary>A booked appointment that blocks a profile change, and why.</summary>
 public sealed record ConflictingAppointment(
     Guid AppointmentId,

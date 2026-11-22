@@ -19,16 +19,16 @@ Five scenarios from the Business Scenario & UI Blueprint drive the requirements.
 | # | Scenario | Expected outcome | Status |
 |---|---|---|---|
 | 1 | Record a customer's service request | The request is saved with a unique reference and status `New` | Complete (detailed in section 7) |
-| 2 | Assign a technician | A qualified, available technician is assigned with no overlapping appointments; the work order becomes `Scheduled` | Design approved, not yet built (detailed in section 7) |
+| 2 | Assign a technician | A qualified, available technician is assigned with no overlapping appointments; the work order becomes `Scheduled` | Complete (detailed in section 7) |
 | 3 | Technician completes the job | Only the assigned technician records the work, materials, photos and labour time; the work order becomes `Completed` and its history is saved | Planned |
 | 4 | Owner checks job profitability | The Business Owner can review revenue, costs and gross profit for completed jobs | Planned |
 | 5 | Repeat service for equipment | Service history is kept against the customer's property and equipment, so later visits can see earlier work | Planned |
 
 Converting a reviewed request into a work order is part of the work order module, delivered with Scenario 2.
 
-Authentication is a cross-cutting capability rather than a scenario: each person signs in with an individual account, and access depends on their role (see section 2). Sign-in, sessions, role-based access to Scenario 1, and first-owner setup are in place. User management (the owner creating and managing Administrator and Technician accounts), password reset, and multi-factor authentication (MFA) are future work.
+Authentication is a cross-cutting capability rather than a scenario: each person signs in with an individual account, and access depends on their role (see section 2). Sign-in, sessions, role-based access, first-owner setup, Technician accounts created by Business Owners and Administrators (with server-generated temporary passwords that must be changed at first sign-in), and changing your own password are in place. Creating Administrator accounts, role changes, email password reset, and multi-factor authentication (MFA) are future work.
 
-Accountability is also cross-cutting: record who performed important actions and when, especially technician assignments, appointment changes, job status changes, and user or role changes. This audit tracking is planned work and is not implemented yet; it supports the work order status history and audit trail in the planned scenarios.
+Accountability is also cross-cutting: record who performed important actions and when, especially technician assignments, appointment changes, job status changes, and user or role changes. Scenario 2 records this in the `AuditEvents` table (technician accounts and profiles, password changes, work order edits), the work order status history, and who/when fields on service requests (review, conversion) and appointments (booking, cancellation). Later scenarios extend the same approach.
 
 ## 2. Technology Stack
 
@@ -129,7 +129,7 @@ For the MVP, administrators enter requests received through phone or email. Do n
 
 ### Scenario 2: Administrator assigns a technician
 
-Design approved; not yet built. Deliver in six steps, with approval after each: (1) domain and database; (2) technician accounts, profiles, temporary passwords and audit; (3) request review, conversion and work orders; (4) availability, appointments and the weekly schedule API; (5) office screens; (6) My jobs and documentation.
+Complete. Delivered in six approved steps: (1) domain and database; (2) technician accounts, profiles, temporary passwords and audit; (3) request review, conversion and work orders; (4) availability, appointments and the weekly schedule API; (5) office screens; (6) My jobs and documentation.
 
 Statuses:
 - Service request: `New` → `Reviewed` → `Converted`. Only `New` can be reviewed (optional note); only `Reviewed` can be converted. Record who reviewed and converted, and when.
@@ -163,6 +163,16 @@ Roles and screens:
 - Technicians: a read-only, phone-friendly My jobs screen for their own appointments only, showing customer name, phone, property address and job details. Starting and completing jobs, notes, photos, labour and materials belong to Scenario 3.
 - Trade-licence tracking is deferred.
 
+Decisions made while building (approved):
+- Error codes: invalid input returns 400; an action not allowed in the record's current state returns 409 (reviewing twice, converting an unreviewed or converted request, editing a `Scheduled` work order, scheduling a work order that is already scheduled, an unavailable technician, an inactive category, a stale row version). An unknown or other technician's record returns 404.
+- The API sends and receives all times in UTC (ISO 8601); the frontend shows them in NZ time. Working hours are NZ wall-clock times.
+- Request and work order lists show the 200 most recent items, without paging.
+- Review and conversion are recorded on the service request and in the work order status history rather than as audit events. Scheduling actions are recorded on the appointment (who booked or cancelled it, when, and why); rescheduling adds no status history entry because the status doesn't change. A reschedule reason is optional and defaults to "Rescheduled"; a cancellation reason is required.
+- Technician email addresses cannot be changed after creation. Skills are set after the technician is created. A skill whose category is later deactivated may be kept.
+- Wrong current passwords on change password don't count toward lockout; the endpoint is rate limited per IP instead.
+- My jobs shows a technician's own scheduled appointments for a range of NZ days (default two weeks, at most 31). Technicians see the customer's name and phone, the property address and access notes, and the job details, but not the customer's email.
+- Frontend navigation uses a small built-in hash router (`#/work-orders/{id}`) rather than a routing package.
+
 ## 8. Database Principles
 
 Use PostgreSQL with Entity Framework Core.
@@ -176,13 +186,20 @@ The initial database entities are:
 - ServiceRequest
 - ServiceRequestAttachment
 
+Scenario 2 added:
+
+- WorkOrder and WorkOrderStatusChange (status history)
+- Technician, TechnicianSkill, TechnicianWorkingHours and TechnicianTimeOff
+- Appointment (a `btree_gist` exclusion constraint prevents overlapping scheduled appointments per technician)
+- AuditEvent
+
 Use UUID primary keys for business entities unless there is a clear technical reason otherwise.
 
 Use appropriate foreign keys, unique constraints, indexes and validation rules.
 
 Store uploaded file metadata in PostgreSQL, not the actual image files.
 
-Use a safe and reliable approach for generating unique service request numbers. Never generate sequential numbers using COUNT(*) + 1.
+Use a safe and reliable approach for generating unique service request and work order numbers (each has its own PostgreSQL sequence). Never generate sequential numbers using COUNT(*) + 1.
 
 ## 9. Coding Standards
 

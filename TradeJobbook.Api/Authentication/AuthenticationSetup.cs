@@ -112,6 +112,8 @@ public static class AuthenticationSetup
 
             options.AddPolicy(AuthorizationPolicies.ManageWorkOrders,
                 policy => policy.RequireRole(Roles.BusinessOwner, Roles.Administrator));
+
+            options.AddPolicy(AuthorizationPolicies.TechnicianOnly, policy => policy.RequireRole(Roles.Technician));
         });
 
         services.AddAntiforgery(options =>

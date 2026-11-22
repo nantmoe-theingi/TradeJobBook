@@ -63,6 +63,13 @@ internal sealed class AppointmentRepository : IAppointmentRepository
             .ToList();
     }
 
+    public async Task<IReadOnlyList<MyJob>> ListJobsForTechnicianAsync(
+        Guid technicianId, DateTime fromUtc, DateTime toUtc, CancellationToken ct) =>
+        await Jobs(a => a.TechnicianId == technicianId && a.StartUtc >= fromUtc && a.StartUtc < toUtc).ToListAsync(ct);
+
+    public Task<MyJob?> GetJobForTechnicianAsync(Guid technicianId, Guid appointmentId, CancellationToken ct) =>
+        Jobs(a => a.TechnicianId == technicianId && a.Id == appointmentId).SingleOrDefaultAsync(ct);
+
     public Task<Appointment?> GetScheduledForWorkOrderAsync(Guid workOrderId, CancellationToken ct) =>
         _dbContext.Appointments.SingleOrDefaultAsync(
             a => a.WorkOrderId == workOrderId && a.Status == AppointmentStatus.Scheduled, ct);
@@ -73,6 +80,33 @@ internal sealed class AppointmentRepository : IAppointmentRepository
 
         _dbContext.Appointments.Add(appointment);
     }
+
+    /// <summary>Scheduled appointments matching the filter, with the job details a technician needs.</summary>
+    private IQueryable<MyJob> Jobs(System.Linq.Expressions.Expression<Func<Appointment, bool>> filter) =>
+        from appointment in _dbContext.Appointments.AsNoTracking()
+            .Where(a => a.Status == AppointmentStatus.Scheduled)
+            .Where(filter)
+        join workOrder in _dbContext.WorkOrders on appointment.WorkOrderId equals workOrder.Id
+        join tradeType in _dbContext.TradeTypes on workOrder.TradeTypeId equals tradeType.Id
+        join category in _dbContext.ServiceCategories on workOrder.ServiceCategoryId equals category.Id
+        join customer in _dbContext.Customers on workOrder.CustomerId equals customer.Id
+        join property in _dbContext.Properties on workOrder.PropertyId equals property.Id
+        orderby appointment.StartUtc
+        select new MyJob(
+            appointment.Id,
+            workOrder.Id,
+            workOrder.ReferenceNumber,
+            appointment.StartUtc,
+            appointment.EndUtc,
+            workOrder.Title,
+            workOrder.Description,
+            workOrder.Priority,
+            tradeType.Name,
+            category.Name,
+            DisplayFormat.CustomerName(customer.FirstName, customer.LastName, customer.CompanyName),
+            customer.Phone,
+            DisplayFormat.Address(property.StreetAddress, property.Suburb, property.City, property.Postcode),
+            property.AccessNotes);
 
     /// <summary>Scheduled appointments matching the filter, with their work order's reference and category.</summary>
     private IQueryable<BookedAppointment> Booked(System.Linq.Expressions.Expression<Func<Appointment, bool>> filter) =>

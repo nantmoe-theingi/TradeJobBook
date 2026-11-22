@@ -23,6 +23,9 @@ public interface ITechnicianRepository
     /// </summary>
     Task<IReadOnlyList<TechnicianProfile>> ListProfilesAsync(CancellationToken ct);
 
+    /// <summary>The technician profile ID for a sign-in account, or null if the account has no profile.</summary>
+    Task<Guid?> GetIdByUserIdAsync(Guid userId, CancellationToken ct);
+
     /// <summary>True if the account has a technician profile that has been deactivated.</summary>
     Task<bool> IsDeactivatedTechnicianAsync(Guid userId, CancellationToken ct);
 

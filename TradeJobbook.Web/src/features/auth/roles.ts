@@ -20,6 +20,11 @@ export function canUseOfficeScreens(user: CurrentUserResponse): boolean {
   return user.roles.includes('BusinessOwner') || user.roles.includes('Administrator')
 }
 
+/** Whether the user may use the technician's My jobs screens (their own appointments only). */
+export function canUseTechnicianScreens(user: CurrentUserResponse): boolean {
+  return user.roles.includes('Technician')
+}
+
 /** Whether the user may record service requests (Scenario 1): the same office roles. */
 export function canCreateServiceRequests(user: CurrentUserResponse): boolean {
   return canUseOfficeScreens(user)
@@ -40,21 +45,28 @@ const officeNavigation: NavigationItem[] = [
   { label: 'Technicians', route: { page: 'technicians' }, section: ['technicians', 'technician'] },
 ]
 
-/** The main menu for the user's role. Technicians' My jobs screen arrives with Scenario 2, step 6. */
+const technicianNavigation: NavigationItem[] = [{ label: 'My jobs', route: { page: 'myJobs', from: null }, section: ['myJobs', 'myJob'] }]
+
+/** The main menu for the user's roles. */
 export function navigationFor(user: CurrentUserResponse): NavigationItem[] {
-  return canUseOfficeScreens(user) ? officeNavigation : []
+  return [...(canUseOfficeScreens(user) ? officeNavigation : []), ...(canUseTechnicianScreens(user) ? technicianNavigation : [])]
 }
+
+type TechnicianRoute = Extract<Route, { page: 'myJobs' | 'myJob' }>
+type OfficeRoute = Exclude<Route, { page: 'home' | 'changePassword' | 'notFound' } | TechnicianRoute>
 
 /** What to show for an address. */
 export type Screen =
   | { kind: 'changePassword'; required: boolean }
-  | { kind: 'office'; route: Exclude<Route, { page: 'home' | 'changePassword' | 'notFound' }> }
+  | { kind: 'office'; route: OfficeRoute }
+  | { kind: 'technician'; route: TechnicianRoute }
   | { kind: 'noAccess' }
   | { kind: 'notFound' }
 
 /**
  * Decides what the signed-in user sees at an address. While a temporary password must be changed, that is the only
- * screen (the API blocks everything else too). Office pages need an office role; the home page opens the inbox.
+ * screen (the API blocks everything else too). Office pages need an office role and My jobs the Technician role. The
+ * home page opens the request inbox for office roles and My jobs for technicians.
  */
 export function resolveScreen(user: CurrentUserResponse, route: Route): Screen {
   if (user.passwordChangeRequired) {
@@ -65,13 +77,17 @@ export function resolveScreen(user: CurrentUserResponse, route: Route): Screen {
     return { kind: 'changePassword', required: false }
   }
 
-  if (!canUseOfficeScreens(user)) {
-    return route.page === 'notFound' ? { kind: 'notFound' } : { kind: 'noAccess' }
+  switch (route.page) {
+    case 'notFound':
+      return { kind: 'notFound' }
+    case 'home':
+      if (canUseOfficeScreens(user)) return { kind: 'office', route: { page: 'requests', status: null } }
+      if (canUseTechnicianScreens(user)) return { kind: 'technician', route: { page: 'myJobs', from: null } }
+      return { kind: 'noAccess' }
+    case 'myJobs':
+    case 'myJob':
+      return canUseTechnicianScreens(user) ? { kind: 'technician', route } : { kind: 'noAccess' }
+    default:
+      return canUseOfficeScreens(user) ? { kind: 'office', route } : { kind: 'noAccess' }
   }
-
-  if (route.page === 'home') {
-    return { kind: 'office', route: { page: 'requests', status: null } }
-  }
-
-  return route.page === 'notFound' ? { kind: 'notFound' } : { kind: 'office', route }
 }

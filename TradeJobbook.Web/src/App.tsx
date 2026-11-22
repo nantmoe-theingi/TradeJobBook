@@ -8,6 +8,8 @@ import { ChangePasswordPage } from './features/auth/ChangePasswordPage.tsx'
 import { canCreateServiceRequests, resolveScreen } from './features/auth/roles.ts'
 import type { Screen } from './features/auth/roles.ts'
 import { SignInPage } from './features/auth/SignInPage.tsx'
+import { MyJobPage } from './features/myJobs/MyJobPage.tsx'
+import { MyJobsPage } from './features/myJobs/MyJobsPage.tsx'
 import { RequestInboxPage } from './features/requests/RequestInboxPage.tsx'
 import { RequestReviewPage } from './features/requests/RequestReviewPage.tsx'
 import { WeekSchedulePage } from './features/schedule/WeekSchedulePage.tsx'
@@ -99,7 +101,7 @@ function App() {
       {signedInUser && (
         <AppHeader
           user={signedInUser}
-          currentPage={screen?.kind === 'office' ? screen.route.page : route.page}
+          currentPage={screen?.kind === 'office' || screen?.kind === 'technician' ? screen.route.page : route.page}
           onSignedOut={handleSignedOut}
         />
       )}
@@ -130,7 +132,7 @@ function ScreenView({ screen, onPasswordChanged }: ScreenViewProps) {
       return (
         <main>
           <p className="notice" role="status">
-            Your role doesn&apos;t have access to the office screens.
+            Your role doesn&apos;t have access to this page.
           </p>
         </main>
       )
@@ -145,6 +147,12 @@ function ScreenView({ screen, onPasswordChanged }: ScreenViewProps) {
       )
     case 'office':
       return <OfficePage route={screen.route} />
+    case 'technician':
+      return screen.route.page === 'myJobs' ? (
+        <MyJobsPage from={screen.route.from} />
+      ) : (
+        <MyJobPage key={screen.route.id} id={screen.route.id} />
+      )
   }
 }
 

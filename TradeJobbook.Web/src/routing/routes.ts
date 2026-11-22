@@ -13,6 +13,8 @@ export type Route =
   | { page: 'schedule'; week: string | null; tradeTypeId: Id | null }
   | { page: 'technicians' }
   | { page: 'technician'; id: Id }
+  | { page: 'myJobs'; from: string | null }
+  | { page: 'myJob'; id: Id }
   | { page: 'changePassword' }
   | { page: 'notFound' }
 
@@ -48,6 +50,11 @@ export function parseRoute(hash: string): Route {
     case 'technicians':
       if (segments.length === 1) return { page: 'technicians' }
       return segments.length === 2 ? { page: 'technician', id: segments[1] } : { page: 'notFound' }
+    case 'my-jobs': {
+      if (segments.length === 2) return { page: 'myJob', id: segments[1] }
+      const from = query.get('from')
+      return segments.length === 1 ? { page: 'myJobs', from: from && datePattern.test(from) ? from : null } : { page: 'notFound' }
+    }
     case 'change-password':
       return segments.length === 1 ? { page: 'changePassword' } : { page: 'notFound' }
     default:
@@ -83,6 +90,10 @@ export function routeHref(route: Route): string {
       return '#/technicians'
     case 'technician':
       return `#/technicians/${id(route.id)}`
+    case 'myJobs':
+      return withQuery('/my-jobs', { from: route.from })
+    case 'myJob':
+      return `#/my-jobs/${id(route.id)}`
     case 'changePassword':
       return '#/change-password'
     case 'notFound':

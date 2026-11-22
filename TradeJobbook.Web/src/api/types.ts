@@ -400,3 +400,28 @@ export interface WorkingHoursDayRequest {
   endTime: string
 }
 
+// ---- My jobs (technicians) ----------------------------------------------------
+
+/** One of the signed-in technician's own scheduled appointments. The customer's email isn't included. */
+export interface MyJobResponse {
+  appointmentId: Id
+  workOrderReferenceNumber: string
+  startUtc: UtcDateTimeString
+  endUtc: UtcDateTimeString
+  title: string
+  description: string
+  priority: ServiceRequestPriority
+  tradeTypeName: string
+  serviceCategoryName: string
+  customerName: string
+  customerPhone: string | null
+  propertyAddress: string
+  accessNotes: string | null
+}
+
+/** Jobs starting on New Zealand days from–to (inclusive), earliest first. */
+export interface MyJobsResponse {
+  from: DateOnlyString
+  to: DateOnlyString
+  jobs: MyJobResponse[]
+}

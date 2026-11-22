@@ -113,6 +113,13 @@ internal sealed class TechnicianRepository : ITechnicianRepository
             .ToList();
     }
 
+    public Task<Guid?> GetIdByUserIdAsync(Guid userId, CancellationToken ct) =>
+        _dbContext.Technicians
+            .AsNoTracking()
+            .Where(t => t.UserId == userId)
+            .Select(t => (Guid?)t.Id)
+            .SingleOrDefaultAsync(ct);
+
     public Task<bool> IsDeactivatedTechnicianAsync(Guid userId, CancellationToken ct) =>
         _dbContext.Technicians.AnyAsync(t => t.UserId == userId && !t.IsActive, ct);
 

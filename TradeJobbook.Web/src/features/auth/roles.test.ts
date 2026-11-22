@@ -33,8 +33,12 @@ describe('navigationFor', () => {
     expect(labels('Administrator')).toEqual(labels('BusinessOwner'))
   })
 
-  it('gives technicians no office sections', () => {
-    expect(navigationFor(userWith('Technician'))).toEqual([])
+  it('gives technicians My jobs only', () => {
+    expect(navigationFor(userWith('Technician')).map((item) => item.label)).toEqual(['My jobs'])
+  })
+
+  it('gives nothing to a user without a role', () => {
+    expect(navigationFor(userWith())).toEqual([])
   })
 })
 
@@ -65,7 +69,15 @@ describe('resolveScreen', () => {
 
     expect(resolveScreen(userWith('BusinessOwner'), route)).toEqual({ kind: 'office', route })
     expect(resolveScreen(userWith('Technician'), route)).toEqual({ kind: 'noAccess' })
-    expect(resolveScreen(userWith('Technician'), { page: 'home' })).toEqual({ kind: 'noAccess' })
+  })
+
+  it('opens My jobs as the technician home page, and shows My jobs to technicians only', () => {
+    const myJob = { page: 'myJob', id: 'a1' } as const
+
+    expect(resolveScreen(userWith('Technician'), { page: 'home' })).toEqual({ kind: 'technician', route: { page: 'myJobs', from: null } })
+    expect(resolveScreen(userWith('Technician'), myJob)).toEqual({ kind: 'technician', route: myJob })
+    expect(resolveScreen(userWith('Administrator'), myJob)).toEqual({ kind: 'noAccess' })
+    expect(resolveScreen(userWith(), { page: 'home' })).toEqual({ kind: 'noAccess' })
   })
 
   it('reports unknown addresses as not found', () => {

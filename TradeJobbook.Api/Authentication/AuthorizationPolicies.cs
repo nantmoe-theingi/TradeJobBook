@@ -11,4 +11,7 @@ public static class AuthorizationPolicies
 
     /// <summary>Review and convert service requests, and view and edit work orders (Scenario 2): Business Owner or Administrator.</summary>
     public const string ManageWorkOrders = nameof(ManageWorkOrders);
+
+    /// <summary>A technician's own My jobs screen (Scenario 2): Technician role only.</summary>
+    public const string TechnicianOnly = nameof(TechnicianOnly);
 }

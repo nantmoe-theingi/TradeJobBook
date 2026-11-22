@@ -34,6 +34,7 @@ builder.Services.AddScoped<AccountService>();
 builder.Services.AddScoped<ServiceRequestReviewService>();
 builder.Services.AddScoped<WorkOrderService>();
 builder.Services.AddScoped<SchedulingService>();
+builder.Services.AddScoped<MyJobsService>();
 builder.Services.AddProblemDetails(options =>
 {
     // A trace ID lets a client-reported error be matched to the server logs without exposing internals.

@@ -12,7 +12,7 @@ This repository contains an ASP.NET Core Web API (.NET 10 LTS) with PostgreSQL, 
 | `TradeJobbook.Application` | Use cases (services) |
 | `TradeJobbook.Infrastructure` | Database (EF Core + PostgreSQL) and file storage |
 | `TradeJobbook.Api` | HTTP API and Swagger |
-| `TradeJobbook.Web` | React + TypeScript frontend for administrators (Vite) |
+| `TradeJobbook.Web` | React + TypeScript frontend for office staff and technicians (Vite) |
 
 ## Prerequisites
 
@@ -98,7 +98,7 @@ Then apply the migrations:
 dotnet ef database update --project TradeJobbook.Infrastructure --startup-project TradeJobbook.Api
 ```
 
-This creates the tables, the service request number sequence, the starting data (the Plumbing and Electrical trade types and their service categories), and the tables for user accounts with the three roles: Business Owner, Administrator, and Technician. It ends with `Done.`
+This creates the tables, the service request and work order number sequences, the starting data (the Plumbing and Electrical trade types and their service categories), the tables for user accounts with the three roles (Business Owner, Administrator, and Technician), and the tables for work orders, technicians, appointments, and audit records. It ends with `Done.`
 
 Run this command again whenever new migrations are added to the project. It only applies migrations your database doesn't have yet, and keeps your existing data. To see which migrations are applied, run `dotnet ef migrations list --project TradeJobbook.Infrastructure --startup-project TradeJobbook.Api` (any not yet applied are marked `(Pending)`).
 
@@ -124,7 +124,7 @@ What the command does and doesn't do:
 
 > Until the owner exists, the API logs a warning at startup: `No users exist. Nobody can sign in until you run: …`.
 >
-> Adding Administrators and Technicians from within the app (user management) is a later feature.
+> Technicians are added from within the app, on the **Technicians** screen (see [Using TradeJobbook](#using-tradejobbook)). Adding more Business Owners or Administrators is a later feature.
 
 ## 6. Start the API
 
@@ -160,7 +160,7 @@ This stops the container but **keeps your data**. Start it again with `docker co
 
 ## Running the frontend
 
-The frontend in `TradeJobbook.Web` is the administrator's **New service request** screen (Scenario 1): find or register a customer, choose or add a property, enter the job details, attach photos, review, and submit to get a reference number.
+The frontend in `TradeJobbook.Web` has the office screens for Business Owners and Administrators (recording and reviewing service requests, work orders, scheduling, technicians, and the weekly calendar) and the **My jobs** screen for technicians. See [Using TradeJobbook](#using-tradejobbook) for what each screen does.
 
 **First time only** — install the frontend's packages:
 
@@ -185,14 +185,14 @@ cd TradeJobbook.Web
 npm run dev
 ```
 
-When Terminal 2 shows `Local: http://localhost:5173/`, open **http://localhost:5173** in your browser and **sign in** with the Business Owner account from step 5. The header then shows who is signed in, with a **Sign out** button.
+When Terminal 2 shows `Local: http://localhost:5173/`, open **http://localhost:5173** in your browser and **sign in** with the Business Owner account from step 5. The header shows the menu for your role, who is signed in, **Change password**, and **Sign out**.
 
-- If you're inactive for 30 minutes, or 8 hours after signing in, the session ends and the sign-in page appears with *"Your session has ended…"*. Anything you had entered in the New service request form is kept if you sign in again as the same person.
-- A Technician who signs in sees a message that their role doesn't have access to creating service requests.
+- If you're inactive for 30 minutes, or 8 hours after signing in, the session ends and the sign-in page appears with *"Your session has ended…"*. Anything you had entered in the New service request form is kept if you sign in again as the same person, and while you visit other pages.
+- Pages have their own addresses (for example `http://localhost:5173/#/work-orders`), so the browser's Back button, bookmarks, and opening links in a new tab all work.
 
 The browser only talks to the frontend at `localhost:5173`. Any request to `/api/...` is forwarded to the API at `localhost:5287` by Vite's development proxy (configured in `TradeJobbook.Web/vite.config.ts`), so the browser sees one website: it sends the session cookie automatically and no CORS setup is needed. If the API is not running, the screens show *"Could not reach the TradeJobbook API…"*.
 
-> Submitting a request from the frontend saves real data to your development database, and photos to the `local-storage/` folder.
+> Everything you do in the frontend saves real data to your development database, and photos to the `local-storage/` folder.
 
 To stop, press **Ctrl+C** in each terminal.
 
@@ -206,6 +206,25 @@ To stop, press **Ctrl+C** in each terminal.
 
 > **Adding or upgrading frontend packages:** npm 10.9.x has a bug that crashes when resolving Vitest's optional dependencies (`Cannot read properties of null (reading 'edgesOut')`). Use npm 11 for these changes, without installing it globally: `npx npm@11 install <package>`. Everyday commands (`npm ci`, `npm run dev`, `npm test`) work with npm 10.
 
+## Using TradeJobbook
+
+**Business Owners and Administrators** use the menu across the top: **New request · Requests · Work orders · Schedule · Technicians**.
+
+1. **New request** — record a job received by phone or email: customer, property, trade and category, title and description, priority, preferred date, and photos. It is saved as `New` with a reference such as `SR-000001`.
+2. **Requests** — the inbox, newest first, filtered by status. Open a request to see its details and photos, then **Mark as reviewed** (with an optional note).
+3. **Convert to work order** — on a reviewed request. Correct the trade, category, priority, title, or description if needed and set the estimated duration (60 minutes by default). This creates a `Draft` work order such as `WO-000001`. Corrections are saved on the work order only: the original request is never changed.
+4. **Technicians** — **Add technician** creates their sign-in account with Monday–Friday 8:00 am – 5:00 pm working hours and shows a **temporary password once**. Give it to the technician; they must choose their own password when they first sign in. On their profile, set their **skills** (the service categories they're qualified for), working hours, and time off. **Issue new temporary password** helps a technician who forgot their password or is locked out. **Deactivate** stops them signing in and being booked.
+5. **Work orders** — open a `Draft` work order to edit it or **Schedule** it: choose a date, start time, and duration, **Check availability**, and book an available technician. The work order becomes `Scheduled`. A scheduled work order can be rescheduled or reassigned, or its appointment cancelled (with a reason), which returns it to `Draft` so it can be edited and scheduled again.
+6. **Schedule** — the weekly calendar: technicians as rows, Monday to Sunday as columns, showing working hours, time off, and appointments. Click an appointment to open its work order.
+
+**Technicians** see **My jobs**: their own appointments for the next two weeks, grouped by day. Opening a job shows the time, address and access notes, the customer's name with a button to call them, and what the job is. My jobs is read-only; recording the work done comes in Scenario 3.
+
+**Scheduling rules.** A technician can be booked only if they are active, qualified for the work order's category, working for the whole appointment, not on time off, and not already booked then. Appointments are 15 minutes to 10 hours long, in 15-minute steps, start on a 15-minute boundary, and finish on the same day. Back-to-back appointments are allowed. If two people book the same technician at the same moment, only one booking succeeds. A technician's skills, working hours, time off, or active status can't be changed in a way that breaks their booked appointments; the screen lists those appointments so they can be reassigned first.
+
+All times are shown in New Zealand time, including across daylight saving changes.
+
+**Audit trail.** Adding a technician, issuing temporary passwords, password changes, changes to technicians' details, skills, working hours, time off, and active status, and work order edits are recorded with who did it and when. Passwords and the free-text time-off reason are never recorded. There is no screen for the audit trail yet.
+
 ## Signing in and security
 
 TradeJobbook uses **ASP.NET Core Identity with a secure session cookie** for the browser app. The cookie is `HttpOnly` (JavaScript can't read it), `SameSite=Strict`, and `Secure` outside Development; no sign-in token is stored by the frontend.
@@ -216,8 +235,10 @@ TradeJobbook uses **ASP.NET Core Identity with a secure session cookie** for the
 |---|---|---|---|
 | `POST /api/auth/login`, `GET /api/auth/antiforgery` | ✅ | ✅ | ✅ |
 | `GET /api/auth/me`, `POST /api/auth/logout` | `401` | ✅ | ✅ |
+| `POST /api/auth/change-password` | `401` | ✅ | ✅ |
 | `GET /api/trade-types` and its service categories | `401` | ✅ | ✅ |
-| Customers, properties, and `POST /api/service-requests` | `401` | `403` | ✅ |
+| Customers, properties, service requests (record, review, convert), work orders, scheduling, `/api/schedule/week`, and `/api/technicians` | `401` | `403` | ✅ |
+| `/api/me/appointments` (My jobs: the technician's own appointments only) | `401` | ✅ | `403` |
 
 Every other endpoint, including any added later, requires a signed-in user unless it is explicitly marked as public.
 
@@ -225,7 +246,13 @@ Every other endpoint, including any added later, requires a signed-in user unles
 
 - A session ends after **30 minutes without activity** (each request extends it) and **8 hours after signing in** at the latest, however active you are.
 - Closing the browser ends the session.
-- If an account's password changes or the account is disabled, its sessions end within 5 minutes.
+- If an account's password changes, a technician is deactivated, or a new temporary password is issued, the account's other sessions end within 5 minutes. Changing your own password keeps your current session (its 8-hour limit still counts from when you signed in).
+
+**Temporary passwords**
+
+- Generated by the server (16 characters) and shown **only once**, to the person who added the technician or issued the password. They are never logged, cached, or stored except as a password hash.
+- After signing in with a temporary password, the only things the account can do are change it, sign out, and see who is signed in; everything else returns `403` until the password is changed.
+- Change password allows 10 attempts per 10 minutes from each IP address.
 
 **Protection against forged requests (CSRF)**
 
@@ -246,7 +273,7 @@ There are two xUnit test projects:
 | Project | What it tests | Needs |
 |---|---|---|
 | `TradeJobbook.UnitTests` | Business rules (Domain) and use cases (Application) | Nothing — no database or Docker |
-| `TradeJobbook.IntegrationTests` | Database access, migrations and seed data, file storage, the API endpoints, sign-in and sessions, permissions, and the `create-owner` command | **Docker Desktop running** |
+| `TradeJobbook.IntegrationTests` | Database access, migrations and seed data, file storage, the API endpoints, sign-in and sessions, permissions, temporary passwords, scheduling and double-booking protection, and the `create-owner` command | **Docker Desktop running** |
 
 The integration tests start their own temporary PostgreSQL container (using [Testcontainers](https://dotnet.testcontainers.org/)) and remove it when they finish. They never use your development database from step 2, and they do not need the `.env` file or the user secrets from step 3.
 
@@ -259,11 +286,11 @@ dotnet test
 A successful run ends with one line per project, like:
 
 ```
-Passed!  - Failed:     0, Passed:   108, Skipped:     0, Total:   108, ... - TradeJobbook.UnitTests.dll (net10.0)
-Passed!  - Failed:     0, Passed:   100, Skipped:     0, Total:   100, ... - TradeJobbook.IntegrationTests.dll (net10.0)
+Passed!  - Failed:     0, Passed:   237, Skipped:     0, Total:   237, ... - TradeJobbook.UnitTests.dll (net10.0)
+Passed!  - Failed:     0, Passed:   290, Skipped:     0, Total:   290, ... - TradeJobbook.IntegrationTests.dll (net10.0)
 ```
 
-The integration tests take about 20–30 seconds. The very first run takes longer while Docker downloads the images it needs.
+The integration tests take about 3–5 minutes. The very first run takes longer while Docker downloads the images it needs.
 
 To run only the unit tests (no Docker needed):
 
@@ -275,14 +302,14 @@ If any test fails, the output names the test and shows what was expected and wha
 
 ### Frontend tests
 
-The frontend has its own Vitest tests for its logic (API error handling, antiforgery tokens and sign-in, New Zealand dates, photo checks, and building the service request). `dotnet test` does not run them; run them from the frontend folder — no API, database, or Docker needed:
+The frontend has its own Vitest tests for its logic (API error handling, antiforgery tokens and sign-in, New Zealand dates and times including daylight saving, photo checks, building the service request, page addresses, which screens each role sees, the weekly calendar layout, the actions each work order status allows, conflict messages, technicians' skills and working hours, and My jobs). `dotnet test` does not run them; run them from the frontend folder — no API, database, or Docker needed:
 
 ```bash
 cd TradeJobbook.Web
 npm test
 ```
 
-A successful run ends with a summary like `Test Files  7 passed (7)` and `Tests  66 passed (66)`.
+A successful run ends with a summary like `Test Files  14 passed (14)` and `Tests  135 passed (135)`.
 
 ### Continuous integration
 

@@ -15,6 +15,9 @@ describe('parseRoute', () => {
     expect(parseRoute('#/technicians')).toEqual({ page: 'technicians' })
     expect(parseRoute('#/technicians/t9')).toEqual({ page: 'technician', id: 't9' })
     expect(parseRoute('#/change-password')).toEqual({ page: 'changePassword' })
+    expect(parseRoute('#/my-jobs')).toEqual({ page: 'myJobs', from: null })
+    expect(parseRoute('#/my-jobs?from=2026-11-23')).toEqual({ page: 'myJobs', from: '2026-11-23' })
+    expect(parseRoute('#/my-jobs/a1')).toEqual({ page: 'myJob', id: 'a1' })
   })
 
   it('ignores unknown or malformed filter values rather than failing', () => {
@@ -43,6 +46,9 @@ describe('routeHref', () => {
     { page: 'technicians' },
     { page: 'technician', id: 't1' },
     { page: 'changePassword' },
+    { page: 'myJobs', from: null },
+    { page: 'myJobs', from: '2026-11-23' },
+    { page: 'myJob', id: 'a1' },
   ]
 
   it.each(routes)('leads back to the same page: %o', (route) => {
