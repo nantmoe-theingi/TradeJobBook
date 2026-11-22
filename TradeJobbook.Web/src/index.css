@@ -489,3 +489,439 @@ button:focus-visible {
 .summary-detail {
   margin: 0;
 }
+
+/* ---- Office screens (Scenario 2) ---------------------------------------- */
+
+:root {
+  --colour-success-text: #166534;
+  --colour-success-background: #dcfce7;
+  --colour-warning-text: #92400e;
+  --colour-warning-background: #fef3c7;
+  --colour-neutral-background: #e4e7eb;
+}
+
+main.wide {
+  max-width: 1280px;
+}
+
+.section {
+  margin-top: 1.25rem;
+}
+
+.breadcrumb {
+  margin: 0 0 0.75rem;
+}
+
+a {
+  color: var(--colour-primary);
+}
+
+/* Main menu in the header */
+.app-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.app-nav a,
+.filter-tabs a {
+  padding: 0.375rem 0.75rem;
+  border-radius: var(--radius);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.app-nav a:hover,
+.filter-tabs a:hover {
+  background: var(--colour-selected-background);
+}
+
+.app-nav a[aria-current='page'],
+.filter-tabs a[aria-current='page'] {
+  background: var(--colour-primary);
+  color: #ffffff;
+}
+
+.app-header-link {
+  font-size: 0.95rem;
+}
+
+.filter-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-bottom: 1rem;
+}
+
+/* Status and priority labels. The text carries the meaning; colour only helps scanning. */
+.badge {
+  display: inline-block;
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  vertical-align: middle;
+  background: var(--colour-neutral-background);
+  color: var(--colour-text);
+}
+
+.badge-new,
+.badge-draft {
+  background: var(--colour-selected-background);
+  color: var(--colour-primary-hover);
+}
+
+.badge-reviewed,
+.badge-high {
+  background: var(--colour-warning-background);
+  color: var(--colour-warning-text);
+}
+
+.badge-converted,
+.badge-scheduled,
+.badge-active {
+  background: var(--colour-success-background);
+  color: var(--colour-success-text);
+}
+
+.badge-urgent,
+.badge-inactive {
+  background: var(--colour-error-background);
+  color: var(--colour-error-text);
+}
+
+/* Lists as tables; on narrow screens they scroll sideways inside their own box. */
+.table-scroll {
+  overflow-x: auto;
+  background: var(--colour-surface);
+  border: 1px solid var(--colour-border);
+  border-radius: var(--radius);
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.data-table th,
+.data-table td {
+  padding: 0.625rem 0.75rem;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--colour-border);
+}
+
+.data-table thead th {
+  font-size: 0.85rem;
+  color: var(--colour-muted);
+  white-space: nowrap;
+}
+
+.data-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.cell-main {
+  display: block;
+  font-weight: 600;
+}
+
+.cell-detail {
+  display: block;
+  color: var(--colour-muted);
+  font-size: 0.9rem;
+}
+
+/* Detail pages */
+.detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1.25rem;
+}
+
+.photo-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: 0.75rem;
+}
+
+.photo-grid li {
+  overflow-wrap: anywhere;
+}
+
+.photo-large {
+  display: flex;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: var(--radius);
+  border: 1px solid var(--colour-border);
+  background: var(--colour-background);
+}
+
+.history-list {
+  margin: 0.5rem 0 0;
+  padding-left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.time-off-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+/* Scheduling */
+.schedule-panel {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--colour-border);
+}
+
+.technician-options {
+  margin: 1rem 0 0;
+  padding: 0;
+  border: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.technician-options legend {
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+}
+
+.option-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--colour-border);
+  border-radius: var(--radius);
+  background: var(--colour-surface);
+  cursor: pointer;
+}
+
+.option-row input {
+  margin-top: 0.3rem;
+}
+
+.option-row:has(input:checked) {
+  border-color: var(--colour-primary);
+  background: var(--colour-selected-background);
+}
+
+.option-unavailable {
+  cursor: not-allowed;
+  background: var(--colour-background);
+}
+
+.conflict-list {
+  margin: 0.5rem 0 0;
+  padding-left: 1.25rem;
+}
+
+/* Weekly calendar */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.toolbar .actions {
+  margin-top: 0;
+}
+
+.inline-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+}
+
+.calendar-scroll {
+  overflow-x: auto;
+  background: var(--colour-surface);
+  border: 1px solid var(--colour-border);
+  border-radius: var(--radius);
+}
+
+.calendar {
+  border-collapse: collapse;
+  min-width: 900px;
+  width: 100%;
+  table-layout: fixed;
+}
+
+.calendar th,
+.calendar td {
+  border: 1px solid var(--colour-border);
+  padding: 0.5rem;
+  vertical-align: top;
+  text-align: left;
+}
+
+.calendar thead th {
+  font-size: 0.9rem;
+  background: var(--colour-background);
+}
+
+/* The technician column stays in view while the days scroll sideways. */
+.calendar tr > :first-child {
+  position: sticky;
+  left: 0;
+  width: 9rem;
+  background: var(--colour-surface);
+  z-index: 1;
+}
+
+.calendar thead tr > :first-child {
+  background: var(--colour-background);
+}
+
+.calendar .calendar-today {
+  color: var(--colour-primary);
+  box-shadow: inset 0 -3px 0 var(--colour-primary);
+}
+
+.calendar-off {
+  background: repeating-linear-gradient(-45deg, var(--colour-background), var(--colour-background) 6px, var(--colour-surface) 6px, var(--colour-surface) 12px);
+}
+
+.calendar-hours {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--colour-muted);
+  margin-bottom: 0.25rem;
+}
+
+.calendar-time-off {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.125rem 0.375rem;
+  margin-bottom: 0.25rem;
+  border-radius: var(--radius);
+  background: var(--colour-warning-background);
+  color: var(--colour-warning-text);
+}
+
+.calendar-appointment {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  margin-bottom: 0.375rem;
+  padding: 0.375rem 0.5rem;
+  border-radius: var(--radius);
+  border-left: 4px solid var(--colour-primary);
+  background: var(--colour-selected-background);
+  color: var(--colour-text);
+  text-decoration: none;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.calendar-appointment:hover {
+  outline: 1px solid var(--colour-primary);
+}
+
+.calendar-appointment.priority-urgent {
+  border-left-color: var(--colour-error-text);
+}
+
+.calendar-appointment.priority-high {
+  border-left-color: var(--colour-warning-text);
+}
+
+.calendar-appointment-time {
+  font-weight: 700;
+}
+
+/* Technician profile */
+.skills-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
+}
+
+.skills-trade {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--colour-border);
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.skills-trade legend {
+  font-weight: 700;
+  padding: 0 0.25rem;
+}
+
+.choice-all {
+  font-weight: 600;
+  padding-bottom: 0.375rem;
+  border-bottom: 1px solid var(--colour-border);
+}
+
+.hours-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.hours-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.hours-day {
+  min-width: 8rem;
+}
+
+/* One-time temporary password dialog */
+.dialog {
+  max-width: min(32rem, calc(100vw - 2rem));
+  border: 1px solid var(--colour-border);
+  border-radius: var(--radius);
+  padding: 1.5rem;
+  color: var(--colour-text);
+}
+
+.dialog::backdrop {
+  background: rgb(31 41 51 / 0.5);
+}
+
+.temporary-password {
+  margin: 1rem 0;
+  padding: 0.75rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 1.5rem;
+  letter-spacing: 0.08em;
+  text-align: center;
+  overflow-wrap: anywhere;
+  border: 1px dashed var(--colour-primary);
+  border-radius: var(--radius);
+  background: var(--colour-selected-background);
+  user-select: all;
+}
+
+@media (max-width: 640px) {
+  .app-user {
+    margin-left: 0;
+    width: 100%;
+  }
+}

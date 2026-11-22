@@ -11,6 +11,18 @@ interface ProblemDetails {
   traceId?: string
   /** Present on ASP.NET validation errors, e.g. { "CustomerId": ["The CustomerId field is required."] }. */
   errors?: Record<string, string[]>
+  /** Present when a technician profile change conflicts with booked appointments (409). */
+  conflictingAppointments?: ConflictingAppointment[]
+}
+
+/** A booked appointment that blocks a technician profile change, as listed in a 409 response. */
+export interface ConflictingAppointment {
+  appointmentId: string
+  workOrderId: string
+  workOrderReferenceNumber: string
+  startUtc: string
+  endUtc: string
+  reason: 'SkillRemoved' | 'OutsideNewWorkingHours' | 'OverlapsTimeOff' | 'TechnicianDeactivated'
 }
 
 /** An API call that failed. `message` is suitable to show to the administrator. */
@@ -23,6 +35,8 @@ export class ApiError extends Error {
   readonly traceId: string | undefined
   /** The Problem Details title, e.g. "Request verification failed.". */
   readonly title: string | undefined
+  /** The appointments that blocked a technician profile change; empty for other errors. */
+  readonly conflictingAppointments: ConflictingAppointment[]
 
   constructor(
     message: string,
@@ -30,6 +44,7 @@ export class ApiError extends Error {
     fieldErrors: Record<string, string[]> = {},
     traceId?: string,
     title?: string,
+    conflictingAppointments: ConflictingAppointment[] = [],
   ) {
     super(message)
     this.name = 'ApiError'
@@ -37,6 +52,7 @@ export class ApiError extends Error {
     this.fieldErrors = fieldErrors
     this.traceId = traceId
     this.title = title
+    this.conflictingAppointments = conflictingAppointments
   }
 }
 
@@ -115,6 +131,20 @@ export function postJson<T>(path: string, body: unknown, options: RequestOptions
   )
 }
 
+/** Sends a JSON body with PUT, including the antiforgery token. */
+export function putJson<T>(path: string, body: unknown, options: RequestOptions = {}): Promise<T> {
+  return sendStateChanging<T>(
+    path,
+    { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+    options,
+  )
+}
+
+/** Sends a DELETE, including the antiforgery token. */
+export function deleteRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  return sendStateChanging<T>(path, { method: 'DELETE' }, options)
+}
+
 /** Sends multipart/form-data with POST, including the antiforgery token. The browser sets the Content-Type and boundary. */
 export function postForm<T>(path: string, form: FormData, options: RequestOptions = {}): Promise<T> {
   return sendStateChanging<T>(path, { method: 'POST', body: form }, options)
@@ -167,7 +197,14 @@ async function toApiError(response: Response): Promise<ApiError> {
     problem?.title ??
     `The request failed (HTTP ${response.status}).`
 
-  return new ApiError(message, response.status, fieldErrors, problem?.traceId, problem?.title)
+  return new ApiError(
+    message,
+    response.status,
+    fieldErrors,
+    problem?.traceId,
+    problem?.title,
+    problem?.conflictingAppointments ?? [],
+  )
 }
 
 async function readProblemDetails(response: Response): Promise<ProblemDetails | null> {

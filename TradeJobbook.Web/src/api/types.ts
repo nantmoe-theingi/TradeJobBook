@@ -24,6 +24,13 @@ export interface CurrentUserResponse {
   email: string
   displayName: string
   roles: Role[]
+  /** True after signing in with a temporary password: the user must change it before doing anything else. */
+  passwordChangeRequired: boolean
+}
+
+export interface ChangePasswordRequest {
+  currentPassword: string
+  newPassword: string
 }
 
 // ---- Customers -------------------------------------------------------------
@@ -88,7 +95,7 @@ export type ServiceRequestPriority = 'Low' | 'Normal' | 'High' | 'Urgent'
 
 export type ServiceRequestSource = 'Phone' | 'Email'
 
-export type ServiceRequestStatus = 'New'
+export type ServiceRequestStatus = 'New' | 'Reviewed' | 'Converted'
 
 /** Values the form collects; sent to the API as multipart/form-data. */
 export interface CreateServiceRequestInput {
@@ -128,3 +135,268 @@ export interface ServiceRequestResponse {
   createdAtUtc: UtcDateTimeString
   attachments: ServiceRequestAttachmentResponse[]
 }
+
+// ---- Shared pieces of request and work order details -------------------------
+
+export interface CustomerSummaryResponse {
+  id: Id
+  name: string
+  phone: string | null
+  email: string | null
+}
+
+export interface PropertySummaryResponse {
+  id: Id
+  address: string
+  accessNotes: string | null
+}
+
+/** A trade type or service category by ID and name (it may since have been deactivated). */
+export interface NamedReferenceResponse {
+  id: Id
+  name: string
+}
+
+// ---- Request inbox and review (Scenario 2) -----------------------------------
+
+export interface ServiceRequestSummaryResponse {
+  id: Id
+  referenceNumber: string
+  status: ServiceRequestStatus
+  priority: ServiceRequestPriority
+  title: string
+  customerName: string
+  propertyAddress: string
+  tradeTypeName: string
+  serviceCategoryName: string
+  preferredServiceDate: DateOnlyString | null
+  attachmentCount: number
+  createdAtUtc: UtcDateTimeString
+}
+
+export interface ServiceRequestDetailsResponse {
+  id: Id
+  referenceNumber: string
+  status: ServiceRequestStatus
+  priority: ServiceRequestPriority
+  source: ServiceRequestSource
+  title: string
+  description: string
+  preferredServiceDate: DateOnlyString | null
+  createdAtUtc: UtcDateTimeString
+  customer: CustomerSummaryResponse
+  property: PropertySummaryResponse
+  tradeType: NamedReferenceResponse
+  serviceCategory: NamedReferenceResponse
+  attachments: ServiceRequestAttachmentResponse[]
+  review: { reviewedAtUtc: UtcDateTimeString; reviewedByUserId: Id; reviewedByName: string; note: string | null } | null
+  conversion: {
+    convertedAtUtc: UtcDateTimeString
+    convertedByUserId: Id
+    convertedByName: string
+    workOrderId: Id
+    workOrderReferenceNumber: string
+  } | null
+}
+
+/** Corrections made when converting; anything left out is taken from the request (estimate: 60 minutes). */
+export interface ConvertServiceRequestRequest {
+  tradeTypeId?: Id
+  serviceCategoryId?: Id
+  priority?: ServiceRequestPriority
+  title?: string
+  description?: string
+  estimatedDurationMinutes?: number
+}
+
+// ---- Work orders and appointments -------------------------------------------
+
+export type WorkOrderStatus = 'Draft' | 'Scheduled'
+
+export interface WorkOrderSummaryResponse {
+  id: Id
+  referenceNumber: string
+  status: WorkOrderStatus
+  priority: ServiceRequestPriority
+  title: string
+  customerName: string
+  propertyAddress: string
+  tradeTypeName: string
+  serviceCategoryName: string
+  estimatedDurationMinutes: number
+  createdAtUtc: UtcDateTimeString
+}
+
+export interface AppointmentResponse {
+  id: Id
+  technicianId: Id
+  technicianName: string
+  startUtc: UtcDateTimeString
+  endUtc: UtcDateTimeString
+  durationMinutes: number
+  status: 'Scheduled' | 'Cancelled'
+  createdAtUtc: UtcDateTimeString
+  createdByUserId: Id
+  createdByName: string
+  cancelledAtUtc: UtcDateTimeString | null
+  cancelledByUserId: Id | null
+  cancelledByName: string | null
+  cancellationReason: string | null
+}
+
+export interface WorkOrderStatusChangeResponse {
+  fromStatus: WorkOrderStatus | null
+  toStatus: WorkOrderStatus
+  changedAtUtc: UtcDateTimeString
+  changedByUserId: Id
+  changedByName: string
+  note: string | null
+}
+
+export interface WorkOrderResponse {
+  id: Id
+  referenceNumber: string
+  status: WorkOrderStatus
+  priority: ServiceRequestPriority
+  title: string
+  description: string
+  estimatedDurationMinutes: number
+  tradeType: NamedReferenceResponse
+  serviceCategory: NamedReferenceResponse
+  customer: CustomerSummaryResponse
+  property: PropertySummaryResponse
+  serviceRequestId: Id
+  serviceRequestReferenceNumber: string
+  createdAtUtc: UtcDateTimeString
+  createdByUserId: Id
+  createdByName: string
+  /** Changes on every save; sent back with an edit so a stale form can't overwrite newer changes. */
+  rowVersion: number
+  statusHistory: WorkOrderStatusChangeResponse[]
+  appointment: AppointmentResponse | null
+  cancelledAppointments: AppointmentResponse[]
+}
+
+export interface EditWorkOrderRequest {
+  tradeTypeId: Id
+  serviceCategoryId: Id
+  priority: ServiceRequestPriority
+  title: string
+  description: string
+  estimatedDurationMinutes: number
+  rowVersion: number
+}
+
+export type UnavailableReason = 'Inactive' | 'NotQualified' | 'OutsideWorkingHours' | 'OnTimeOff' | 'OverlappingAppointment'
+
+export interface TechnicianOptionsResponse {
+  startUtc: UtcDateTimeString
+  endUtc: UtcDateTimeString
+  durationMinutes: number
+  technicians: { technicianId: Id; displayName: string; isAvailable: boolean; unavailableReasons: UnavailableReason[] }[]
+}
+
+export interface ScheduleAppointmentRequest {
+  technicianId: Id
+  /** ISO 8601 with offset or "Z". */
+  start: string
+  durationMinutes?: number
+}
+
+export interface RescheduleAppointmentRequest extends ScheduleAppointmentRequest {
+  reason?: string
+}
+
+// ---- Weekly schedule ---------------------------------------------------------
+
+export type DayOfWeekName = 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday' | 'Sunday'
+
+/** "HH:mm:ss" New Zealand wall-clock time. */
+export type TimeOfDayString = string
+
+export interface WorkingHoursResponse {
+  dayOfWeek: DayOfWeekName
+  startTime: TimeOfDayString
+  endTime: TimeOfDayString
+}
+
+export interface CalendarAppointmentResponse {
+  appointmentId: Id
+  workOrderId: Id
+  workOrderReferenceNumber: string
+  title: string
+  priority: ServiceRequestPriority
+  serviceCategoryName: string
+  customerName: string
+  propertyAddress: string
+  startUtc: UtcDateTimeString
+  endUtc: UtcDateTimeString
+}
+
+export interface TechnicianWeekResponse {
+  technicianId: Id
+  displayName: string
+  isActive: boolean
+  workingHours: WorkingHoursResponse[]
+  timeOff: { id: Id; startUtc: UtcDateTimeString; endUtc: UtcDateTimeString }[]
+  appointments: CalendarAppointmentResponse[]
+}
+
+export interface WeekScheduleResponse {
+  weekStart: DateOnlyString
+  startUtc: UtcDateTimeString
+  endUtc: UtcDateTimeString
+  days: DateOnlyString[]
+  technicians: TechnicianWeekResponse[]
+}
+
+// ---- Technicians -------------------------------------------------------------
+
+export interface TechnicianSummaryResponse {
+  id: Id
+  displayName: string
+  email: string
+  phone: string | null
+  isActive: boolean
+  serviceCategoryIds: Id[]
+}
+
+export interface TimeOffResponse {
+  id: Id
+  startUtc: UtcDateTimeString
+  endUtc: UtcDateTimeString
+  reason: string
+}
+
+export interface TechnicianResponse {
+  id: Id
+  displayName: string
+  email: string
+  phone: string | null
+  isActive: boolean
+  createdAtUtc: UtcDateTimeString
+  serviceCategoryIds: Id[]
+  workingHours: WorkingHoursResponse[]
+  /** Only entries that have not yet ended. */
+  timeOff: TimeOffResponse[]
+}
+
+export interface CreateTechnicianRequest {
+  email: string
+  displayName: string
+  phone: string | null
+}
+
+/** Shown once, then discarded: never stored anywhere in the browser. */
+export interface CreatedTechnicianResponse {
+  technician: TechnicianResponse
+  temporaryPassword: string
+}
+
+export interface WorkingHoursDayRequest {
+  dayOfWeek: DayOfWeekName
+  /** "HH:mm". */
+  startTime: string
+  endTime: string
+}
+

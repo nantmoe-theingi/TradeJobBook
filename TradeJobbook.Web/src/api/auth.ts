@@ -1,5 +1,5 @@
 import { ApiError, apiRequest, clearAntiforgeryToken, postJson } from './client.ts'
-import type { CurrentUserResponse } from './types.ts'
+import type { ChangePasswordRequest, CurrentUserResponse } from './types.ts'
 
 /** GET /api/auth/me — the signed-in user, or null if there is no valid session. */
 export async function getCurrentUser(signal?: AbortSignal): Promise<CurrentUserResponse | null> {
@@ -32,4 +32,12 @@ export async function logout(): Promise<void> {
   } finally {
     clearAntiforgeryToken()
   }
+}
+
+/**
+ * POST /api/auth/change-password — the session continues (its 8-hour limit still counts from sign-in).
+ * Passwords are passed straight through and never kept by this code.
+ */
+export function changePassword(request: ChangePasswordRequest): Promise<CurrentUserResponse> {
+  return postJson<CurrentUserResponse>('/api/auth/change-password', request)
 }

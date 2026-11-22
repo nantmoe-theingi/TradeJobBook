@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, apiRequest, clearAntiforgeryToken, postForm, postJson, setUnauthorizedListener } from './client.ts'
+import {
+  ApiError,
+  apiRequest,
+  clearAntiforgeryToken,
+  deleteRequest,
+  postForm,
+  postJson,
+  putJson,
+  setUnauthorizedListener,
+} from './client.ts'
 
 type FetchArgs = [input: RequestInfo | URL, init?: RequestInit]
 
@@ -327,5 +336,65 @@ describe('network problems', () => {
     await postJson('/api/customers', {})
 
     expect(tokenRequests).toBe(2)
+  })
+})
+
+describe('putJson and deleteRequest', () => {
+  it('putJson sends a JSON PUT with the antiforgery token', async () => {
+    const fetchStandIn = stubFetchWithAntiforgery(async () => jsonResponse({ ok: true }))
+
+    await putJson('/api/work-orders/1', { title: 'Burst pipe' })
+
+    const [input, init] = apiCalls(fetchStandIn)[0]
+    expect(String(input)).toBe('/api/work-orders/1')
+    expect(init?.method).toBe('PUT')
+    expect(init?.body).toBe(JSON.stringify({ title: 'Burst pipe' }))
+    expect(headerOf(init, 'Content-Type')).toBe('application/json')
+    expect(headerOf(init, 'X-XSRF-TOKEN')).toBe('token-1')
+  })
+
+  it('deleteRequest sends a DELETE with the antiforgery token and returns undefined for 204', async () => {
+    const fetchStandIn = stubFetchWithAntiforgery(async () => new Response(null, { status: 204 }))
+
+    const result = await deleteRequest('/api/technicians/1/time-off/2')
+
+    const [, init] = apiCalls(fetchStandIn)[0]
+    expect(result).toBeUndefined()
+    expect(init?.method).toBe('DELETE')
+    expect(headerOf(init, 'X-XSRF-TOKEN')).toBe('token-1')
+  })
+})
+
+describe('appointment conflicts', () => {
+  it('keeps the conflicting appointments listed in a 409 response', async () => {
+    const conflict = {
+      appointmentId: 'a1',
+      workOrderId: 'w1',
+      workOrderReferenceNumber: 'WO-000001',
+      startUtc: '2026-11-22T21:00:00Z',
+      endUtc: '2026-11-22T22:00:00Z',
+      reason: 'SkillRemoved',
+    }
+    stubFetchWithAntiforgery(async () =>
+      jsonResponse(
+        { title: 'The change conflicts with scheduled appointments.', status: 409, detail: 'Reassign it first.', conflictingAppointments: [conflict] },
+        409,
+        'application/problem+json',
+      ),
+    )
+
+    const error = (await captureError(putJson('/api/technicians/1/skills', {}))) as ApiError
+
+    expect(error.status).toBe(409)
+    expect(error.message).toBe('Reassign it first.')
+    expect(error.conflictingAppointments).toEqual([conflict])
+  })
+
+  it('has no conflicting appointments for other errors', async () => {
+    stubFetch(async () => problem(404, 'Not found.', 'Missing.'))
+
+    const error = (await captureError(apiRequest('/api/x'))) as ApiError
+
+    expect(error.conflictingAppointments).toEqual([])
   })
 })
