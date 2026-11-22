@@ -24,4 +24,18 @@ public sealed class InMemoryServiceRequestRepository : IServiceRequestRepository
         Saved.Add(serviceRequest);
         return Task.CompletedTask;
     }
+
+    // The read and review operations below aren't used by the Scenario 1 tests that use this double.
+
+    public Task<IReadOnlyList<ServiceRequestSummary>> ListAsync(ServiceRequestStatus? status, int maxResults, CancellationToken ct) =>
+        throw new NotSupportedException();
+
+    public Task<ServiceRequestDetails?> GetDetailsAsync(Guid serviceRequestId, CancellationToken ct) =>
+        throw new NotSupportedException();
+
+    public Task<ServiceRequestAttachmentFile?> GetAttachmentFileAsync(Guid serviceRequestId, Guid attachmentId, CancellationToken ct) =>
+        throw new NotSupportedException();
+
+    public Task<ServiceRequest?> GetForUpdateAsync(Guid serviceRequestId, CancellationToken ct) =>
+        Task.FromResult(Saved.SingleOrDefault(r => r.Id == serviceRequestId));
 }

@@ -11,4 +11,10 @@ public sealed class ApplicationUser : IdentityUser<Guid>
     public const int DisplayNameMaxLength = 100;
 
     public string DisplayName { get; set; } = string.Empty;
+
+    /// <summary>
+    /// True after a temporary password is issued. Until the user chooses their own password, the API only allows
+    /// signing out, reading the current user, getting an antiforgery token, and changing the password.
+    /// </summary>
+    public bool MustChangePassword { get; set; }
 }

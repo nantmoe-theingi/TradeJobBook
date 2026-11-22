@@ -7,7 +7,7 @@ namespace TradeJobbook.Domain.ServiceRequests;
 
 /// <summary>
 /// A request for plumbing or electrical work, entered by an administrator.
-/// Owns its photo attachments.
+/// Owns its photo attachments. Its job details never change after creation: corrections are made on the work order.
 /// </summary>
 public sealed class ServiceRequest
 {
@@ -15,6 +15,7 @@ public sealed class ServiceRequest
     public const int TitleMaxLength = 200;
     public const int DescriptionMaxLength = 4000;
     public const int MaxAttachments = 10;
+    public const int ReviewNoteMaxLength = 500;
 
     private readonly List<ServiceRequestAttachment> _attachments = new();
 
@@ -31,6 +32,11 @@ public sealed class ServiceRequest
     public DateOnly? PreferredServiceDate { get; private set; }
     public ServiceRequestStatus Status { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
+    public DateTime? ReviewedAtUtc { get; private set; }
+    public Guid? ReviewedByUserId { get; private set; }
+    public string? ReviewNote { get; private set; }
+    public DateTime? ConvertedAtUtc { get; private set; }
+    public Guid? ConvertedByUserId { get; private set; }
 
     public IReadOnlyCollection<ServiceRequestAttachment> Attachments => _attachments.AsReadOnly();
 
@@ -57,28 +63,13 @@ public sealed class ServiceRequest
     {
         ArgumentNullException.ThrowIfNull(customer);
         ArgumentNullException.ThrowIfNull(property);
-        ArgumentNullException.ThrowIfNull(tradeType);
-        ArgumentNullException.ThrowIfNull(serviceCategory);
 
         if (property.CustomerId != customer.Id)
         {
             throw new DomainException("The selected property does not belong to the selected customer.");
         }
 
-        if (serviceCategory.TradeTypeId != tradeType.Id)
-        {
-            throw new DomainException("The selected service category does not belong to the selected trade type.");
-        }
-
-        if (!tradeType.IsActive)
-        {
-            throw new DomainException("The selected trade type is not active.");
-        }
-
-        if (!serviceCategory.IsActive)
-        {
-            throw new DomainException("The selected service category is not active.");
-        }
+        ServiceCategorySelection.EnsureSelectable(tradeType, serviceCategory);
 
         if (preferredServiceDate is { } date && date < NewZealandTime.Today(utcNow))
         {
@@ -121,5 +112,46 @@ public sealed class ServiceRequest
         _attachments.Add(attachment);
 
         return attachment;
+    }
+
+    /// <summary>
+    /// Records that an Owner or Administrator has checked the request. Only a reviewed request can become a work order.
+    /// </summary>
+    public void MarkReviewed(Guid reviewedByUserId, string? note, DateTime utcNow)
+    {
+        if (Status != ServiceRequestStatus.New)
+        {
+            throw new DomainException("Only a new service request can be reviewed.");
+        }
+
+        var reviewer = Guard.NotEmpty(reviewedByUserId, "Reviewer");
+        var reviewNote = Guard.Optional(note, ReviewNoteMaxLength, "Review note");
+        var reviewedAt = Guard.Utc(utcNow, "Review date");
+
+        ReviewedByUserId = reviewer;
+        ReviewNote = reviewNote;
+        ReviewedAtUtc = reviewedAt;
+        Status = ServiceRequestStatus.Reviewed;
+    }
+
+    internal void EnsureCanBeConverted()
+    {
+        if (Status != ServiceRequestStatus.Reviewed)
+        {
+            throw new DomainException("Only a reviewed service request can be converted to a work order.");
+        }
+    }
+
+    /// <summary>Called only by <see cref="WorkOrders.WorkOrder.ConvertFrom"/>, so a request is never converted without its work order.</summary>
+    internal void MarkConverted(Guid convertedByUserId, DateTime utcNow)
+    {
+        EnsureCanBeConverted();
+
+        var converter = Guard.NotEmpty(convertedByUserId, "Converted by");
+        var convertedAt = Guard.Utc(utcNow, "Conversion date");
+
+        ConvertedByUserId = converter;
+        ConvertedAtUtc = convertedAt;
+        Status = ServiceRequestStatus.Converted;
     }
 }

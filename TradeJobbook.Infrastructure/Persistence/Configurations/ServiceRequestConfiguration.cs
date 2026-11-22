@@ -4,6 +4,7 @@ using TradeJobbook.Domain.Customers;
 using TradeJobbook.Domain.Properties;
 using TradeJobbook.Domain.ServiceRequests;
 using TradeJobbook.Domain.Trades;
+using TradeJobbook.Infrastructure.Identity;
 
 namespace TradeJobbook.Infrastructure.Persistence.Configurations;
 
@@ -31,6 +32,22 @@ internal sealed class ServiceRequestConfiguration : IEntityTypeConfiguration<Ser
 
         builder.Property(r => r.PreferredServiceDate);
         builder.Property(r => r.CreatedAtUtc).IsRequired();
+
+        // The request inbox lists requests by status.
+        builder.HasIndex(r => r.Status);
+
+        // Who reviewed and converted the request, and when (set as the request moves New → Reviewed → Converted).
+        builder.Property(r => r.ReviewNote).HasMaxLength(ServiceRequest.ReviewNoteMaxLength);
+
+        builder.HasOne<ApplicationUser>()
+            .WithMany()
+            .HasForeignKey(r => r.ReviewedByUserId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<ApplicationUser>()
+            .WithMany()
+            .HasForeignKey(r => r.ConvertedByUserId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         // Related records cannot be deleted while service requests refer to them.
         builder.HasOne<Customer>()

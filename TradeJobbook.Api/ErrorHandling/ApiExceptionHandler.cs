@@ -1,13 +1,16 @@
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using TradeJobbook.Api.Models.Scheduling;
 using TradeJobbook.Application.Common;
+using TradeJobbook.Application.Scheduling;
 using TradeJobbook.Domain.Common;
 
 namespace TradeJobbook.Api.ErrorHandling;
 
 /// <summary>
 /// Converts exceptions into Problem Details responses (RFC 9457) in one place:
-/// DomainException → 400, NotFoundException → 404, anything else → generic 500.
+/// DomainException → 400, NotFoundException → 404, ConflictException → 409, AppointmentConflictException → 409 with
+/// the conflicting appointments listed, anything else → generic 500.
 /// </summary>
 public sealed class ApiExceptionHandler : IExceptionHandler
 {
@@ -34,6 +37,22 @@ public sealed class ApiExceptionHandler : IExceptionHandler
             {
                 Status = StatusCodes.Status404NotFound,
                 Title = "The requested resource was not found.",
+                Detail = exception.Message
+            },
+            AppointmentConflictException conflict => new ProblemDetails
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "The change conflicts with scheduled appointments.",
+                Detail = exception.Message,
+                Extensions =
+                {
+                    ["conflictingAppointments"] = conflict.ConflictingAppointments.Select(ConflictingAppointmentResponse.From).ToList()
+                }
+            },
+            ConflictException => new ProblemDetails
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "The request conflicts with the current data.",
                 Detail = exception.Message
             },
             _ => new ProblemDetails

@@ -48,4 +48,7 @@ public sealed class FakeFileStorage : IFileStorage
         Files.Remove(storagePath);
         return Task.CompletedTask;
     }
+
+    public Task<Stream?> OpenReadAsync(string storagePath, CancellationToken ct) =>
+        Task.FromResult<Stream?>(Files.TryGetValue(storagePath, out var content) ? new MemoryStream(content, writable: false) : null);
 }

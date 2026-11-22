@@ -19,7 +19,7 @@ Five scenarios from the Business Scenario & UI Blueprint drive the requirements.
 | # | Scenario | Expected outcome | Status |
 |---|---|---|---|
 | 1 | Record a customer's service request | The request is saved with a unique reference and status `New` | Complete (detailed in section 7) |
-| 2 | Assign a technician | A qualified, available technician is assigned with no overlapping appointments; the work order becomes `Scheduled` | Planned |
+| 2 | Assign a technician | A qualified, available technician is assigned with no overlapping appointments; the work order becomes `Scheduled` | Design approved, not yet built (detailed in section 7) |
 | 3 | Technician completes the job | Only the assigned technician records the work, materials, photos and labour time; the work order becomes `Completed` and its history is saved | Planned |
 | 4 | Owner checks job profitability | The Business Owner can review revenue, costs and gross profit for completed jobs | Planned |
 | 5 | Repeat service for equipment | Service history is kept against the customer's property and equipment, so later visits can see earlier work | Planned |
@@ -126,6 +126,42 @@ The initial workflow includes:
 10. Generate a unique service request reference.
 
 For the MVP, administrators enter requests received through phone or email. Do not build a customer self-service portal yet.
+
+### Scenario 2: Administrator assigns a technician
+
+Design approved; not yet built. Deliver in six steps, with approval after each: (1) domain and database; (2) technician accounts, profiles, temporary passwords and audit; (3) request review, conversion and work orders; (4) availability, appointments and the weekly schedule API; (5) office screens; (6) My jobs and documentation.
+
+Statuses:
+- Service request: `New` → `Reviewed` → `Converted`. Only `New` can be reviewed (optional note); only `Reviewed` can be converted. Record who reviewed and converted, and when.
+- Work order: `Draft` → `Scheduled`; cancelling the appointment returns it to `Draft`. Every status change is saved in the work order status history with who and when.
+- Later work: declining or cancelling requests, cancelling work orders, and the blueprint's `Cancelled` and `On Hold` work order states.
+
+Work orders:
+- Converting creates one work order per request (unique), with a `WO-` reference from its own PostgreSQL sequence. Trade type, category, priority, title and description may be corrected at conversion. The original service request is never changed.
+- Business Owners and Administrators may edit a work order only while it is `Draft`, using a row version to prevent lost updates. A `Scheduled` work order cannot be edited: cancel the appointment, edit, then reschedule.
+
+Technicians:
+- Business Owners and Administrators add technicians. This creates the Technician account and profile together, with default hours Monday–Friday 08:00–17:00 NZ time (one block per day). Creating administrators, role changes, email password reset and MFA remain future work.
+- Skills are service categories, with a select-all-by-trade shortcut. Availability is weekly working hours plus time off.
+- Temporary passwords (on creation, or regenerated for active Technician accounts only) are generated on the server and shown once. They are never logged, cached (`Cache-Control: no-store`), stored outside the password hash, or kept in the browser beyond the dialog. The API blocks every endpoint except sign-out, current user, antiforgery and change password until the password is changed. Changing it must not extend the 8-hour session limit. Regenerating clears the technician's lockout and ends existing sessions.
+- Deactivated technicians cannot sign in; they get the normal generic failure message. Deactivation and password regeneration end existing sessions within the five-minute security-stamp window.
+
+Scheduling rules:
+- A technician is available only if active, qualified for the work order's category, within working hours for the whole slot, not on time off, and free of overlapping scheduled appointments. These are hard rules: no outside-hours override and no automatic travel buffer. Back-to-back appointments are allowed.
+- One scheduled appointment per work order. The work order's estimated duration defaults to 60 minutes and is offered as the appointment duration. The estimate must be 15–600 minutes in 15-minute increments, whether set during conversion or a `Draft` edit.
+- Appointments last 15–600 minutes in 15-minute increments, start in the future on a 15-minute boundary, and stay within one NZ day. Times are stored in UTC and shown in NZ time.
+- Cancelling an appointment requires a reason of up to 500 characters.
+- Scheduling and rescheduling re-check the work order status, that its trade type and category are still active, and all availability rules. A PostgreSQL `btree_gist` exclusion constraint guarantees no overlapping appointments per technician. Rescheduling keeps the old appointment as cancelled.
+- Removing a skill, changing working hours, adding time off, or deactivating is rejected (409) if it conflicts with the technician's scheduled appointments that have not ended. The response lists those appointments so they can be reassigned first. Scheduling and profile edits lock the technician row so they cannot interleave.
+
+Audit:
+- One `audit_events` table records target, action, actor and time, written in the same transaction as the change. Actions: technician account created, temporary password issued, password changed, skills changed, working hours changed, time off added or removed, technician details changed, deactivated, reactivated, and work order edited.
+- Never store passwords or the free-text time-off reason in audit records. Time-off events record only the time range. Skill changes record the categories added and removed, working-hours changes record the hours before and after, and other edits record only which fields changed. Rejected changes are not audited.
+
+Roles and screens:
+- Business Owners and Administrators: request inbox and review, work orders, scheduling, technician management, and a simple weekly calendar (technicians as rows, days as columns). Drag-and-drop is deferred.
+- Technicians: a read-only, phone-friendly My jobs screen for their own appointments only, showing customer name, phone, property address and job details. Starting and completing jobs, notes, photos, labour and materials belong to Scenario 3.
+- Trade-licence tracking is deferred.
 
 ## 8. Database Principles
 

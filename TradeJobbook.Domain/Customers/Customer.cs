@@ -15,7 +15,6 @@ public sealed class Customer
     public const int NotesMaxLength = 2000;
 
     private static readonly Regex EmailPattern = new(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", RegexOptions.Compiled);
-    private static readonly Regex PhonePattern = new(@"^[0-9+\-() ]+$", RegexOptions.Compiled);
 
     public Guid Id { get; private set; }
     public string? FirstName { get; private set; }
@@ -81,9 +80,9 @@ public sealed class Customer
             throw new DomainException("At least one contact method (phone or email) is required.");
         }
 
-        if (Phone is not null && !PhonePattern.IsMatch(Phone))
+        if (Phone is not null && !PhoneNumber.IsValid(Phone))
         {
-            throw new DomainException("Phone may only contain digits, spaces, and the characters + - ( ).");
+            throw new DomainException(PhoneNumber.InvalidFormatMessage);
         }
 
         if (Email is not null && !EmailPattern.IsMatch(Email))

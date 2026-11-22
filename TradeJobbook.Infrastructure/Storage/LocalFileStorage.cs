@@ -80,6 +80,23 @@ internal sealed class LocalFileStorage : IFileStorage
         return Task.CompletedTask;
     }
 
+    public Task<Stream?> OpenReadAsync(string storagePath, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        var fullPath = ToFullPath(storagePath);
+
+        if (!File.Exists(fullPath))
+        {
+            return Task.FromResult<Stream?>(null);
+        }
+
+        Stream stream = new FileStream(
+            fullPath, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 81920, useAsync: true);
+
+        return Task.FromResult<Stream?>(stream);
+    }
+
     /// <summary>
     /// Converts a relative storage path to an absolute path, rejecting anything that resolves outside the root folder.
     /// </summary>

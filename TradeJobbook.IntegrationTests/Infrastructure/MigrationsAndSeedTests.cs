@@ -74,8 +74,10 @@ public sealed class MigrationsAndSeedTests : IAsyncLifetime
         Assert.Empty(await db.Users.ToListAsync());
     }
 
-    [Fact]
-    public async Task ServiceRequestNumberSequence_Exists()
+    [Theory]
+    [InlineData(AppDbContext.ServiceRequestNumberSequence)]
+    [InlineData(AppDbContext.WorkOrderNumberSequence)]
+    public async Task NumberSequence_Exists(string sequenceName)
     {
         await using var scope = _database.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -83,9 +85,27 @@ public sealed class MigrationsAndSeedTests : IAsyncLifetime
         var count = await db.Database
             .SqlQueryRaw<int>(
                 "SELECT count(*)::int AS \"Value\" FROM pg_sequences WHERE sequencename = {0}",
-                AppDbContext.ServiceRequestNumberSequence)
+                sequenceName)
             .SingleAsync();
 
         Assert.Equal(1, count);
+    }
+
+    [Fact]
+    public async Task AppointmentOverlapConstraint_AndItsExtension_Exist()
+    {
+        await using var scope = _database.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var extensions = await db.Database
+            .SqlQueryRaw<int>("SELECT count(*)::int AS \"Value\" FROM pg_extension WHERE extname = 'btree_gist'")
+            .SingleAsync();
+        var constraintType = await db.Database
+            .SqlQueryRaw<string>(
+                "SELECT contype::text AS \"Value\" FROM pg_constraint WHERE conname = 'EX_Appointments_NoTechnicianOverlap'")
+            .SingleAsync();
+
+        Assert.Equal(1, extensions);
+        Assert.Equal("x", constraintType); // x = exclusion constraint
     }
 }

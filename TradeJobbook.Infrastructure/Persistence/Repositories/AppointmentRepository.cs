@@ -1,0 +1,87 @@
+using Microsoft.EntityFrameworkCore;
+using TradeJobbook.Application.Common;
+using TradeJobbook.Application.Scheduling;
+using TradeJobbook.Domain.Scheduling;
+
+namespace TradeJobbook.Infrastructure.Persistence.Repositories;
+
+internal sealed class AppointmentRepository : IAppointmentRepository
+{
+    private readonly AppDbContext _dbContext;
+
+    public AppointmentRepository(AppDbContext dbContext)
+    {
+        _dbContext = dbContext;
+    }
+
+    public async Task<IReadOnlyList<BookedAppointment>> ListUnfinishedForTechnicianAsync(
+        Guid technicianId, DateTime utcNow, CancellationToken ct) =>
+        await Booked(a => a.TechnicianId == technicianId && a.EndUtc > utcNow).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<BookedAppointment>> ListScheduledOverlappingAsync(
+        DateTime fromUtc, DateTime toUtc, CancellationToken ct) =>
+        await Booked(a => a.StartUtc < toUtc && fromUtc < a.EndUtc).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<CalendarAppointment>> ListCalendarAsync(DateTime fromUtc, DateTime toUtc, CancellationToken ct)
+    {
+        var rows = await (
+                from appointment in _dbContext.Appointments.AsNoTracking()
+                join workOrder in _dbContext.WorkOrders on appointment.WorkOrderId equals workOrder.Id
+                join category in _dbContext.ServiceCategories on workOrder.ServiceCategoryId equals category.Id
+                join customer in _dbContext.Customers on workOrder.CustomerId equals customer.Id
+                join property in _dbContext.Properties on workOrder.PropertyId equals property.Id
+                where appointment.Status == AppointmentStatus.Scheduled
+                    && appointment.StartUtc < toUtc && fromUtc < appointment.EndUtc
+                orderby appointment.StartUtc
+                select new
+                {
+                    appointment.Id,
+                    appointment.TechnicianId,
+                    appointment.WorkOrderId,
+                    workOrder.ReferenceNumber,
+                    workOrder.Title,
+                    workOrder.Priority,
+                    CategoryName = category.Name,
+                    customer.FirstName,
+                    customer.LastName,
+                    customer.CompanyName,
+                    property.StreetAddress,
+                    property.Suburb,
+                    property.City,
+                    property.Postcode,
+                    appointment.StartUtc,
+                    appointment.EndUtc
+                })
+            .ToListAsync(ct);
+
+        return rows
+            .Select(r => new CalendarAppointment(
+                r.Id, r.TechnicianId, r.WorkOrderId, r.ReferenceNumber, r.Title, r.Priority, r.CategoryName,
+                DisplayFormat.CustomerName(r.FirstName, r.LastName, r.CompanyName),
+                DisplayFormat.Address(r.StreetAddress, r.Suburb, r.City, r.Postcode),
+                r.StartUtc, r.EndUtc))
+            .ToList();
+    }
+
+    public Task<Appointment?> GetScheduledForWorkOrderAsync(Guid workOrderId, CancellationToken ct) =>
+        _dbContext.Appointments.SingleOrDefaultAsync(
+            a => a.WorkOrderId == workOrderId && a.Status == AppointmentStatus.Scheduled, ct);
+
+    public void Add(Appointment appointment)
+    {
+        ArgumentNullException.ThrowIfNull(appointment);
+
+        _dbContext.Appointments.Add(appointment);
+    }
+
+    /// <summary>Scheduled appointments matching the filter, with their work order's reference and category.</summary>
+    private IQueryable<BookedAppointment> Booked(System.Linq.Expressions.Expression<Func<Appointment, bool>> filter) =>
+        from appointment in _dbContext.Appointments.AsNoTracking()
+            .Where(a => a.Status == AppointmentStatus.Scheduled)
+            .Where(filter)
+        join workOrder in _dbContext.WorkOrders on appointment.WorkOrderId equals workOrder.Id
+        orderby appointment.StartUtc
+        select new BookedAppointment(
+            appointment.Id, appointment.TechnicianId, appointment.WorkOrderId, workOrder.ReferenceNumber,
+            workOrder.ServiceCategoryId, appointment.StartUtc, appointment.EndUtc);
+}

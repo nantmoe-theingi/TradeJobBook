@@ -2,16 +2,22 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using TradeJobbook.Application.Accounts;
+using TradeJobbook.Application.Audit;
 using TradeJobbook.Application.Common;
 using TradeJobbook.Application.Customers;
 using TradeJobbook.Application.Properties;
+using TradeJobbook.Application.Scheduling;
 using TradeJobbook.Application.ServiceRequests;
+using TradeJobbook.Application.Technicians;
+using TradeJobbook.Application.WorkOrders;
 using TradeJobbook.Application.Trades;
 using TradeJobbook.Infrastructure.Identity;
 using TradeJobbook.Infrastructure.Persistence;
 using TradeJobbook.Infrastructure.Persistence.Repositories;
 using TradeJobbook.Infrastructure.ServiceRequests;
 using TradeJobbook.Infrastructure.Storage;
+using TradeJobbook.Infrastructure.WorkOrders;
 
 namespace TradeJobbook.Infrastructure;
 
@@ -45,6 +51,13 @@ public static class DependencyInjection
         services.AddScoped<ITradeCatalogRepository, TradeCatalogRepository>();
         services.AddScoped<IServiceRequestRepository, ServiceRequestRepository>();
         services.AddScoped<IServiceRequestNumberGenerator, ServiceRequestNumberGenerator>();
+        services.AddScoped<ITechnicianRepository, TechnicianRepository>();
+        services.AddScoped<IAuditLog, AuditLog>();
+        services.AddScoped<IUnitOfWork, UnitOfWork>();
+        services.AddScoped<IUserAccounts, UserAccounts>();
+        services.AddScoped<IWorkOrderRepository, WorkOrderRepository>();
+        services.AddScoped<IWorkOrderNumberGenerator, WorkOrderNumberGenerator>();
+        services.AddScoped<IAppointmentRepository, AppointmentRepository>();
 
         // The storage path is checked when file storage is first used, not at startup, so tools such as
         // EF Core migrations still run in environments without a storage path configured.

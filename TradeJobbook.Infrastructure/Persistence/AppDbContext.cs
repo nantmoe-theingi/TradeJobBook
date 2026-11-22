@@ -1,10 +1,14 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using TradeJobbook.Domain.Audit;
 using TradeJobbook.Domain.Customers;
 using TradeJobbook.Domain.Properties;
+using TradeJobbook.Domain.Scheduling;
 using TradeJobbook.Domain.ServiceRequests;
+using TradeJobbook.Domain.Technicians;
 using TradeJobbook.Domain.Trades;
+using TradeJobbook.Domain.WorkOrders;
 using TradeJobbook.Infrastructure.Identity;
 
 namespace TradeJobbook.Infrastructure.Persistence;
@@ -16,6 +20,7 @@ namespace TradeJobbook.Infrastructure.Persistence;
 public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>
 {
     public const string ServiceRequestNumberSequence = "service_request_number_sequence";
+    public const string WorkOrderNumberSequence = "work_order_number_sequence";
 
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
     {
@@ -27,6 +32,11 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
     public DbSet<ServiceCategory> ServiceCategories => Set<ServiceCategory>();
     public DbSet<ServiceRequest> ServiceRequests => Set<ServiceRequest>();
     public DbSet<ServiceRequestAttachment> ServiceRequestAttachments => Set<ServiceRequestAttachment>();
+    public DbSet<WorkOrder> WorkOrders => Set<WorkOrder>();
+    public DbSet<WorkOrderStatusChange> WorkOrderStatusHistory => Set<WorkOrderStatusChange>();
+    public DbSet<Technician> Technicians => Set<Technician>();
+    public DbSet<Appointment> Appointments => Set<Appointment>();
+    public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -40,5 +50,13 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
         modelBuilder.HasSequence<long>(ServiceRequestNumberSequence)
             .StartsAt(1)
             .IncrementsBy(1);
+
+        // Source of unique work order reference numbers (WO-000001), separate from service requests.
+        modelBuilder.HasSequence<long>(WorkOrderNumberSequence)
+            .StartsAt(1)
+            .IncrementsBy(1);
+
+        // Standard PostgreSQL extension needed by the appointments exclusion constraint (see AppointmentConfiguration).
+        modelBuilder.HasPostgresExtension("btree_gist");
     }
 }

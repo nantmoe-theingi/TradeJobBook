@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using TradeJobbook.Application.Common;
 using TradeJobbook.Infrastructure.Identity;
 
@@ -18,6 +19,7 @@ namespace TradeJobbook.Api.Authentication;
 public static class AuthenticationSetup
 {
     public const string LoginRateLimitPolicy = "login";
+    public const string ChangePasswordRateLimitPolicy = "change-password";
     public const string AntiforgeryHeaderName = "X-XSRF-TOKEN";
 
     /// <summary>Stored in the session cookie's properties; the 8-hour absolute limit is counted from here.</summary>
@@ -40,7 +42,11 @@ public static class AuthenticationSetup
         var securePolicy = isDevelopment ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
 
         // Infrastructure registers the user and role stores; signing in is a web concern, so it is added here.
-        new IdentityBuilder(typeof(ApplicationUser), typeof(IdentityRole<Guid>), services).AddSignInManager();
+        // The app's sign-in manager refuses deactivated technicians.
+        new IdentityBuilder(typeof(ApplicationUser), typeof(IdentityRole<Guid>), services).AddSignInManager<AppSignInManager>();
+
+        // Adds the password-change claim to sessions that signed in with a temporary password.
+        services.Replace(ServiceDescriptor.Scoped<IUserClaimsPrincipalFactory<ApplicationUser>, AppUserClaimsPrincipalFactory>());
 
         // A changed security stamp (e.g. new password, disabled account) ends existing sessions within 5 minutes.
         services.AddOptions<SecurityStampValidatorOptions>()
@@ -100,6 +106,12 @@ public static class AuthenticationSetup
 
             options.AddPolicy(AuthorizationPolicies.ManageServiceRequests,
                 policy => policy.RequireRole(Roles.BusinessOwner, Roles.Administrator));
+
+            options.AddPolicy(AuthorizationPolicies.ManageTechnicians,
+                policy => policy.RequireRole(Roles.BusinessOwner, Roles.Administrator));
+
+            options.AddPolicy(AuthorizationPolicies.ManageWorkOrders,
+                policy => policy.RequireRole(Roles.BusinessOwner, Roles.Administrator));
         });
 
         services.AddAntiforgery(options =>
@@ -114,16 +126,10 @@ public static class AuthenticationSetup
 
         services.AddRateLimiter(options =>
         {
-            options.AddPolicy(LoginRateLimitPolicy, httpContext => RateLimitPartition.GetSlidingWindowLimiter(
-                // Behind a reverse proxy, forwarded headers must be configured so this is the client's address.
-                httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-                _ => new SlidingWindowRateLimiterOptions
-                {
-                    PermitLimit = LoginAttemptLimit,
-                    Window = LoginAttemptWindow,
-                    SegmentsPerWindow = 10,
-                    QueueLimit = 0,
-                }));
+            // Sign-in and change password each allow 10 attempts per 10 minutes from one client IP address,
+            // counted separately, so guessing passwords is slow on both.
+            options.AddPolicy(LoginRateLimitPolicy, PasswordAttemptLimiter);
+            options.AddPolicy(ChangePasswordRateLimitPolicy, PasswordAttemptLimiter);
 
             options.OnRejected = async (context, cancellationToken) =>
             {
@@ -135,10 +141,17 @@ public static class AuthenticationSetup
 
                 context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>()
                     .CreateLogger(typeof(AuthenticationSetup))
-                    .LogWarning("Sign-in rate limit reached for {RemoteIp}.", context.HttpContext.Connection.RemoteIpAddress);
+                    .LogWarning("Rate limit reached for {Path} from {RemoteIp}.",
+                        context.HttpContext.Request.Path, context.HttpContext.Connection.RemoteIpAddress);
 
-                await WriteProblemAsync(context.HttpContext, StatusCodes.Status429TooManyRequests,
-                    "Too many sign-in attempts.", "Too many sign-in attempts. Please wait and try again.");
+                var isPasswordChange = context.HttpContext.GetEndpoint()?.Metadata
+                    .GetMetadata<EnableRateLimitingAttribute>()?.PolicyName == ChangePasswordRateLimitPolicy;
+
+                var (title, detail) = isPasswordChange
+                    ? ("Too many password change attempts.", "Too many password change attempts. Please wait and try again.")
+                    : ("Too many sign-in attempts.", "Too many sign-in attempts. Please wait and try again.");
+
+                await WriteProblemAsync(context.HttpContext, StatusCodes.Status429TooManyRequests, title, detail);
             };
         });
 
@@ -147,6 +160,18 @@ public static class AuthenticationSetup
 
         return services;
     }
+
+    private static RateLimitPartition<string> PasswordAttemptLimiter(HttpContext httpContext) =>
+        RateLimitPartition.GetSlidingWindowLimiter(
+            // Behind a reverse proxy, forwarded headers must be configured so this is the client's address.
+            httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new SlidingWindowRateLimiterOptions
+            {
+                PermitLimit = LoginAttemptLimit,
+                Window = LoginAttemptWindow,
+                SegmentsPerWindow = 10,
+                QueueLimit = 0,
+            });
 
     /// <summary>
     /// Runs on every request that carries a session cookie, after the idle timeout has been checked.

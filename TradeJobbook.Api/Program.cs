@@ -2,9 +2,13 @@ using System.Diagnostics;
 using TradeJobbook.Api.Authentication;
 using TradeJobbook.Api.Commands;
 using TradeJobbook.Api.ErrorHandling;
+using TradeJobbook.Application.Accounts;
 using TradeJobbook.Application.Customers;
 using TradeJobbook.Application.Properties;
+using TradeJobbook.Application.Scheduling;
 using TradeJobbook.Application.ServiceRequests;
+using TradeJobbook.Application.Technicians;
+using TradeJobbook.Application.WorkOrders;
 using TradeJobbook.Application.Trades;
 using TradeJobbook.Infrastructure;
 
@@ -25,6 +29,11 @@ builder.Services.AddScoped<CustomerService>();
 builder.Services.AddScoped<PropertyService>();
 builder.Services.AddScoped<TradeCatalogService>();
 builder.Services.AddScoped<ServiceRequestService>();
+builder.Services.AddScoped<TechnicianService>();
+builder.Services.AddScoped<AccountService>();
+builder.Services.AddScoped<ServiceRequestReviewService>();
+builder.Services.AddScoped<WorkOrderService>();
+builder.Services.AddScoped<SchedulingService>();
 builder.Services.AddProblemDetails(options =>
 {
     // A trace ID lets a client-reported error be matched to the server logs without exposing internals.
@@ -69,6 +78,8 @@ app.UseHttpsRedirection();
 
 app.UseAuthentication();
 app.UseAuthorization();
+// Users with a temporary password can only change it (and sign out or read the current user) until they do.
+app.UsePasswordChangeGate();
 app.UseRateLimiter();
 
 app.MapControllers();

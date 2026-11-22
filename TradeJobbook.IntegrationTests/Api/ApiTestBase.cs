@@ -1,3 +1,4 @@
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -5,8 +6,10 @@ using Microsoft.AspNetCore.Mvc.Testing.Handlers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TradeJobbook.Application.Common;
+using TradeJobbook.Domain.Audit;
 using TradeJobbook.IntegrationTests.Support;
 using TradeJobbook.Infrastructure.Persistence;
+using TradeJobbook.Infrastructure.Persistence.Seed;
 
 namespace TradeJobbook.IntegrationTests.Api;
 
@@ -102,6 +105,71 @@ public abstract class ApiTestBase : IAsyncLifetime
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
         var body = await ReadJsonAsync(response);
         return body.TryGetProperty("detail", out var detail) ? detail.GetString() : null;
+    }
+
+    /// <summary>Signs the client in (without checking the result) and fetches a new antiforgery token afterwards.</summary>
+    protected static async Task<HttpResponseMessage> SignInAsync(
+        HttpClient client, AntiforgeryHeaderHandler antiforgery, string email, string password)
+    {
+        antiforgery.Token = await FetchAntiforgeryTokenAsync(client);
+        var response = await client.PostAsJsonAsync("/api/auth/login", new { email, password });
+        antiforgery.Token = await FetchAntiforgeryTokenAsync(client);
+        return response;
+    }
+
+    /// <summary>Adds a technician through the API as the signed-in administrator. Returns their ID and temporary password.</summary>
+    protected async Task<(Guid Id, string TemporaryPassword)> CreateTechnicianAsync(
+        string email = "tech@example.co.nz", string displayName = "Tama Technician", string? phone = "021 555 0101")
+    {
+        var response = await Client.PostAsJsonAsync("/api/technicians", new { email, displayName, phone });
+        Assert.Equal(System.Net.HttpStatusCode.Created, response.StatusCode);
+        var body = await ReadJsonAsync(response);
+        return (body.GetProperty("technician").GetProperty("id").GetGuid(), body.GetProperty("temporaryPassword").GetString()!);
+    }
+
+    /// <summary>Every audit event in the database, oldest first.</summary>
+    protected async Task<List<AuditEvent>> GetAuditEventsAsync()
+    {
+        await using var scope = Database.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return await db.AuditEvents.AsNoTracking().OrderBy(e => e.OccurredAtUtc).ThenBy(e => e.Action).ToListAsync();
+    }
+
+    protected async Task<Guid> UserIdOfAsync(string email)
+    {
+        await using var scope = Database.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return await db.Users.Where(u => u.NormalizedEmail == email.ToUpperInvariant()).Select(u => u.Id).SingleAsync();
+    }
+
+    /// <summary>Records a Plumbing / Blocked drain service request (Scenario 1) for a new customer, with optional photos.</summary>
+    protected async Task<Guid> CreateServiceRequestAsync(params (string FileName, string ContentType, byte[] Bytes)[] photos)
+    {
+        var customerId = await CreateCustomerAsync();
+        var propertyId = await CreatePropertyAsync(customerId);
+
+        var form = new MultipartFormDataContent
+        {
+            { new StringContent(customerId.ToString()), "customerId" },
+            { new StringContent(propertyId.ToString()), "propertyId" },
+            { new StringContent(TradeTypeSeed.PlumbingId.ToString()), "tradeTypeId" },
+            { new StringContent(ServiceCategorySeed.BlockedDrain.Id.ToString()), "serviceCategoryId" },
+            { new StringContent("Blocked sink"), "title" },
+            { new StringContent("Kitchen sink is blocked"), "description" },
+            { new StringContent("High"), "priority" },
+            { new StringContent("Phone"), "source" },
+        };
+
+        foreach (var (fileName, contentType, bytes) in photos)
+        {
+            var part = new ByteArrayContent(bytes);
+            part.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+            form.Add(part, "photos", fileName);
+        }
+
+        var response = await Client.PostAsync("/api/service-requests", form);
+        Assert.Equal(System.Net.HttpStatusCode.Created, response.StatusCode);
+        return (await ReadJsonAsync(response)).GetProperty("id").GetGuid();
     }
 
     protected async Task<Guid> CreateCustomerAsync(string firstName = "Jane", string lastName = "Smith")
