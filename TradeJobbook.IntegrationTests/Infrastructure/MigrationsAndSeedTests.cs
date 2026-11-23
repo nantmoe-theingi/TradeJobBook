@@ -92,6 +92,19 @@ public sealed class MigrationsAndSeedTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task TheTestDatabaseServer_AllowsEnoughConnections_ForTheConcurrencyTests()
+    {
+        await using var scope = _database.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var maxConnections = await db.Database
+            .SqlQueryRaw<int>("SELECT setting::int AS \"Value\" FROM pg_settings WHERE name = 'max_connections'")
+            .SingleAsync();
+
+        Assert.Equal(PostgresFixture.MaxConnections, maxConnections);
+    }
+
+    [Fact]
     public async Task AppointmentOverlapConstraint_AndItsExtension_Exist()
     {
         await using var scope = _database.CreateScope();

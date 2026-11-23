@@ -9,8 +9,16 @@ namespace TradeJobbook.IntegrationTests.Support;
 /// </summary>
 public sealed class PostgresFixture : IAsyncLifetime
 {
+    /// <summary>
+    /// PostgreSQL's default is 100. Some tests open many connections at once (the number generator test opens 100), while
+    /// connections from the previous test may still be closing, so the test server gets headroom. Test container only.
+    /// </summary>
+    public const int MaxConnections = 300;
+
     // Same image as docker-compose.yml.
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:16").Build();
+    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:16")
+        .WithCommand("-c", $"max_connections={MaxConnections}")
+        .Build();
 
     public Task InitializeAsync() => _container.StartAsync();
 
