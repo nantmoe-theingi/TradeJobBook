@@ -72,6 +72,9 @@ public sealed record MyJobDetailsResponse : MyJobResponse
     public IReadOnlyList<MaterialRecordResponse> Materials { get; private init; } = [];
     public IReadOnlyList<NoteRecordResponse> Notes { get; private init; } = [];
 
+    /// <summary>Photo details; each file is at GET /api/me/appointments/{id}/photos/{photoId}.</summary>
+    public IReadOnlyList<PhotoRecordResponse> Photos { get; private init; } = [];
+
     public static MyJobDetailsResponse From(MyJobDetails details) => new(MyJobResponse.From(details.Job))
     {
         Labour = details.Labour
@@ -82,6 +85,10 @@ public sealed record MyJobDetailsResponse : MyJobResponse
             .ToList(),
         Notes = details.Notes
             .Select(n => new NoteRecordResponse(n.Id, n.AppointmentId, n.Text, n.RecordedByName, n.CreatedAtUtc))
+            .ToList(),
+        Photos = details.Photos
+            .Select(p => new PhotoRecordResponse(
+                p.Id, p.AppointmentId, p.OriginalFileName, p.ContentType, p.FileSizeBytes, p.Caption, p.RecordedByName, p.CreatedAtUtc, p.IsOwn))
             .ToList(),
     };
 }
@@ -94,6 +101,27 @@ public sealed record MaterialRecordResponse(
 
 /// <summary>Notes are append-only, so none can be changed.</summary>
 public sealed record NoteRecordResponse(Guid Id, Guid AppointmentId, string Text, string RecordedByName, DateTime CreatedAtUtc);
+
+/// <summary>A job photo's details. The storage path is never returned.</summary>
+public sealed record PhotoRecordResponse(
+    Guid Id, Guid AppointmentId, string OriginalFileName, string ContentType, long FileSizeBytes, string? Caption,
+    string RecordedByName, DateTime CreatedAtUtc, bool IsOwn);
+
+/// <summary>
+/// multipart/form-data body for adding job photos: one to ten "photos" file parts (JPEG, PNG or HEIC, up to 10 MB each)
+/// and an optional "caption" (up to 200 characters) given to each.
+/// </summary>
+public sealed class JobPhotosForm
+{
+    public const int MaxPhotosPerUpload = 10;
+
+    public List<IFormFile> Photos { get; set; } = [];
+
+    public string? Caption { get; set; }
+}
+
+/// <summary>Request body for changing a photo's caption; a blank caption removes it.</summary>
+public sealed record PhotoCaptionRequest(string? Caption);
 
 /// <summary>Request body for "Needs another visit": the reason is required (up to 500 characters).</summary>
 public sealed record NeedsAnotherVisitRequest(string? Reason);

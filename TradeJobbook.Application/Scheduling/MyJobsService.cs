@@ -1,4 +1,5 @@
 using TradeJobbook.Application.Common;
+using TradeJobbook.Application.ServiceRequests;
 using TradeJobbook.Application.Technicians;
 using TradeJobbook.Application.WorkOrders;
 using TradeJobbook.Domain.Scheduling;
@@ -23,17 +24,20 @@ public sealed class MyJobsService
     private readonly ITechnicianRepository _technicianRepository;
     private readonly IAppointmentRepository _appointmentRepository;
     private readonly IWorkOrderRepository _workOrderRepository;
+    private readonly IFileStorage _fileStorage;
     private readonly TimeProvider _timeProvider;
 
     public MyJobsService(
         ITechnicianRepository technicianRepository,
         IAppointmentRepository appointmentRepository,
         IWorkOrderRepository workOrderRepository,
+        IFileStorage fileStorage,
         TimeProvider timeProvider)
     {
         _technicianRepository = technicianRepository;
         _appointmentRepository = appointmentRepository;
         _workOrderRepository = workOrderRepository;
+        _fileStorage = fileStorage;
         _timeProvider = timeProvider;
     }
 
@@ -61,13 +65,8 @@ public sealed class MyJobsService
     /// </exception>
     public async Task<MyJobDetails> GetAsync(Guid userId, Guid appointmentId, CancellationToken ct)
     {
-        var technicianId = await _technicianRepository.GetIdByUserIdAsync(userId, ct);
-        var stored = technicianId is { } id ? await _appointmentRepository.GetJobForTechnicianAsync(id, appointmentId, ct) : null;
-        var job = AsThisVisitLeftIt(stored ?? throw new NotFoundException(nameof(Appointment), appointmentId));
-
-        // The current visit sees every record; a completed visit only those created up to its completion.
-        var rows = await _workOrderRepository.GetJobRecordsAsync(
-            job.WorkOrderId, job.AppointmentStatus == AppointmentStatus.Completed ? job.CompletedAtUtc : null, ct);
+        var job = await GetVisibleJobAsync(userId, appointmentId, ct);
+        var rows = await _workOrderRepository.GetJobRecordsAsync(job.WorkOrderId, VisibleUpTo(job), ct);
 
         return new MyJobDetails(
             job,
@@ -77,8 +76,43 @@ public sealed class MyJobsService
             rows.Materials.Select(r => new MaterialRecord(
                 r.Id, r.AppointmentId, r.Data.Description, r.Data.Quantity, r.Data.Unit, r.RecordedByName, r.CreatedAtUtc,
                 r.RecordedByUserId == userId)).ToList(),
-            rows.Notes.Select(r => new NoteRecord(r.Id, r.AppointmentId, r.Data, r.RecordedByName, r.CreatedAtUtc)).ToList());
+            rows.Notes.Select(r => new NoteRecord(r.Id, r.AppointmentId, r.Data, r.RecordedByName, r.CreatedAtUtc)).ToList(),
+            rows.Photos.Select(r => new PhotoRecord(
+                r.Id, r.AppointmentId, r.Data.OriginalFileName, r.Data.ContentType, r.Data.FileSizeBytes, r.Data.Caption,
+                r.RecordedByName, r.CreatedAtUtc, r.RecordedByUserId == userId)).ToList());
     }
+
+    /// <summary>
+    /// Opens one of the job's photos for the technician: any photo on their current visit, or one added up to the end
+    /// of their completed visit.
+    /// </summary>
+    /// <exception cref="NotFoundException">Not their visit, no such photo, a photo they may not see, or a missing file.</exception>
+    public async Task<AttachmentDownload> OpenPhotoAsync(Guid userId, Guid appointmentId, Guid attachmentId, CancellationToken ct)
+    {
+        var job = await GetVisibleJobAsync(userId, appointmentId, ct);
+        var file = await _workOrderRepository.GetPhotoFileAsync(job.WorkOrderId, attachmentId, ct);
+
+        if (file is null || (VisibleUpTo(job) is { } upTo && file.CreatedAtUtc > upTo))
+        {
+            throw new NotFoundException(nameof(JobAttachment), attachmentId);
+        }
+
+        var content = await _fileStorage.OpenReadAsync(file.StoragePath, ct)
+            ?? throw new NotFoundException(nameof(JobAttachment), attachmentId);
+
+        return new AttachmentDownload(content, file.ContentType, file.OriginalFileName);
+    }
+
+    private async Task<MyJob> GetVisibleJobAsync(Guid userId, Guid appointmentId, CancellationToken ct)
+    {
+        var technicianId = await _technicianRepository.GetIdByUserIdAsync(userId, ct);
+        var stored = technicianId is { } id ? await _appointmentRepository.GetJobForTechnicianAsync(id, appointmentId, ct) : null;
+        return AsThisVisitLeftIt(stored ?? throw new NotFoundException(nameof(Appointment), appointmentId));
+    }
+
+    /// <summary>The current visit sees every record; a completed visit only those created up to its completion.</summary>
+    private static DateTime? VisibleUpTo(MyJob job) =>
+        job.AppointmentStatus == AppointmentStatus.Completed ? job.CompletedAtUtc : null;
 
     /// <summary>
     /// A completed visit shows the job as that visit left it: Completed with its summary, or OnHold for "needs another

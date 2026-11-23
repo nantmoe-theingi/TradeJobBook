@@ -18,98 +18,13 @@ namespace TradeJobbook.IntegrationTests.Api;
 /// Scenario 3, step 2: the technician starts a job, records labour, materials and notes, and completes it or marks it as
 /// needing another visit.
 /// </summary>
-/// <remarks>
-/// Technicians use an API host whose clock starts at 08:00 NZ on a future Monday and is moved forward by the test; the
-/// office uses the normal host to set up and schedule the job (for 09:00–10:00).
-/// </remarks>
+/// <remarks>The technicians' clock and set-up are described on <see cref="TechnicianJobApiTestBase"/>.</remarks>
 [Collection(PostgresCollection.Name)]
-// Re-declares IAsyncLifetime so xUnit calls this class's InitializeAsync and DisposeAsync (which call the base ones).
-public sealed class JobWorkApiTests : ApiTestBase, IAsyncLifetime
+public sealed class JobWorkApiTests : TechnicianJobApiTestBase
 {
-    private const string OwnPassword = "Tech-Own-Password-26";
-
-    private static readonly DateOnly Monday = NzTime.NextMonday();
-    private static readonly DateTimeOffset NineAm = NzTime.At(Monday, 9);
-
-    private AdjustableTimeProvider _clock = null!;
-    private WebApplicationFactory<Program> _technicianHost = null!;
-    private readonly List<HttpClient> _technicianClients = new();
-
     public JobWorkApiTests(PostgresFixture postgres) : base(postgres)
     {
     }
-
-    public new async Task InitializeAsync()
-    {
-        await base.InitializeAsync();
-        _clock = new AdjustableTimeProvider(NzTime.At(Monday, 8));
-        _technicianHost = Factory.WithWebHostBuilder(builder =>
-            builder.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(_clock)));
-    }
-
-    public new async Task DisposeAsync()
-    {
-        foreach (var client in _technicianClients) client.Dispose();
-        await _technicianHost.DisposeAsync();
-        await base.DisposeAsync();
-    }
-
-    // ---- helpers --------------------------------------------------------------
-
-    /// <summary>A technician (Blocked drain skill), signed in on the technician host with their own password.</summary>
-    private async Task<(Guid Id, HttpClient Client)> TechnicianAsync(string name)
-    {
-        var email = $"{name.ToLowerInvariant()}@example.co.nz";
-        var (id, temporaryPassword) = await CreateTechnicianAsync(email, name);
-        await Client.PutAsJsonAsync($"/api/technicians/{id}/skills", new { serviceCategoryIds = new[] { ServiceCategorySeed.BlockedDrain.Id } });
-
-        var antiforgery = new AntiforgeryHeaderHandler();
-        var client = _technicianHost.CreateDefaultClient(new Uri("https://localhost"), antiforgery, new CookieContainerHandler());
-        _technicianClients.Add(client);
-        await SignInAsync(client, antiforgery, email, temporaryPassword);
-        Assert.Equal(HttpStatusCode.OK,
-            (await client.PostAsJsonAsync("/api/auth/change-password", new { currentPassword = temporaryPassword, newPassword = OwnPassword })).StatusCode);
-        return (id, client);
-    }
-
-    /// <summary>Converts a new request and books it for the technician (09:00 unless stated). Returns the IDs.</summary>
-    private async Task<(Guid WorkOrderId, Guid AppointmentId)> BookAsync(Guid technicianId, DateTimeOffset? start = null)
-    {
-        var requestId = await CreateServiceRequestAsync();
-        await Client.PostAsJsonAsync($"/api/service-requests/{requestId}/review", new { });
-        var workOrderId = (await ReadJsonAsync(await Client.PostAsJsonAsync($"/api/service-requests/{requestId}/convert", new { }))).GetProperty("id").GetGuid();
-        var scheduled = await Client.PostAsJsonAsync($"/api/work-orders/{workOrderId}/appointment", new { technicianId, start = start ?? NineAm });
-        Assert.True(scheduled.StatusCode == HttpStatusCode.OK, await scheduled.Content.ReadAsStringAsync());
-        return (workOrderId, (await ReadJsonAsync(scheduled)).GetProperty("appointment").GetProperty("id").GetGuid());
-    }
-
-    /// <summary>Moves the technicians' clock forward, keeping their sessions active as real use would.</summary>
-    private async Task AdvanceToAsync(DateTimeOffset target)
-    {
-        while (_clock.GetUtcNow() < target)
-        {
-            var step = target - _clock.GetUtcNow();
-            _clock.Advance(step < TimeSpan.FromMinutes(20) ? step : TimeSpan.FromMinutes(20));
-            foreach (var client in _technicianClients)
-            {
-                await client.GetAsync("/api/auth/me");
-            }
-        }
-    }
-
-    private static Task<HttpResponseMessage> PostAsync(HttpClient client, string url, object? body = null) =>
-        client.PostAsJsonAsync(url, body ?? new { });
-
-    private static async Task<JsonElement> OkJsonAsync(HttpResponseMessage response)
-    {
-        Assert.True(response.StatusCode == HttpStatusCode.OK, $"{(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
-        return await ReadJsonAsync(response);
-    }
-
-    private static string Iso(DateTimeOffset time) => time.ToString("O");
-
-    private async Task<List<AuditEvent>> WorkOrderAuditAsync(Guid workOrderId) =>
-        (await GetAuditEventsAsync()).Where(e => e.TargetId == workOrderId).ToList();
 
     // ---- start ------------------------------------------------------------------
 
@@ -256,7 +171,7 @@ public sealed class JobWorkApiTests : ApiTestBase, IAsyncLifetime
         var (_, appointmentId) = await BookAsync(techId);
         await AdvanceToAsync(NineAm);
         await OkJsonAsync(await PostAsync(tech, $"/api/me/appointments/{appointmentId}/start"));
-        var now = _clock.GetUtcNow();
+        var now = Clock.GetUtcNow();
 
         var response = await PostAsync(tech, $"/api/me/appointments/{appointmentId}/labour",
             new { start = Iso(now.AddMinutes(startMinutes)), end = Iso(now.AddMinutes(endMinutes)) });
@@ -402,21 +317,6 @@ public sealed class JobWorkApiTests : ApiTestBase, IAsyncLifetime
         Assert.Equal("This visit is no longer scheduled. Reload your jobs.", await ReadProblemDetailAsync(zoesAction));
 
         Assert.Equal("Completed", (await ReadJsonAsync(await Client.GetAsync($"/api/work-orders/{workOrderId}"))).GetProperty("status").GetString());
-    }
-
-    /// <summary>Books another visit for an on-hold work order the way the scheduling service will in step 4.</summary>
-    private async Task<Guid> BookAnotherVisitDirectlyAsync(Guid workOrderId, Guid technicianId, DateTimeOffset start)
-    {
-        await using var scope = Database.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var adminId = await UserIdOfAsync(SignedInAdministratorEmail);
-        var workOrder = await db.WorkOrders.SingleAsync(w => w.Id == workOrderId);
-        var now = _clock.GetUtcNow().UtcDateTime;
-        var appointment = Appointment.Schedule(workOrderId, technicianId, start.UtcDateTime, 60, adminId, now);
-        workOrder.MarkScheduled(adminId, now);
-        db.Appointments.Add(appointment);
-        await db.SaveChangesAsync();
-        return appointment.Id;
     }
 
     // ---- stale visits and office interactions --------------------------------------------

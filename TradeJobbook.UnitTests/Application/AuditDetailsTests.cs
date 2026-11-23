@@ -1,7 +1,10 @@
 using System.Text.Json;
 using TradeJobbook.Application.Audit;
+using TradeJobbook.Domain.Scheduling;
+using TradeJobbook.Domain.ServiceRequests;
 using TradeJobbook.Domain.Technicians;
 using TradeJobbook.Domain.WorkOrders;
+using TradeJobbook.UnitTests.TestDoubles;
 
 namespace TradeJobbook.UnitTests.Application;
 
@@ -80,5 +83,29 @@ public class AuditDetailsTests
         Assert.Contains("Unit", root.GetProperty("fields").EnumerateArray().Select(f => f.GetString())); // the field name only
         Assert.DoesNotContain("secret", json);
         Assert.DoesNotContain("other-unit", json);
+    }
+
+    [Fact]
+    public void JobAttachmentAuditDetails_NeverIncludeTheFileNameOrCaption()
+    {
+        var plumbing = TestData.NewTradeType();
+        var category = TestData.NewCategory(plumbing);
+        var start = TestData.UtcNow.AddDays(1);
+        var workOrder = WorkOrder.ConvertFrom(
+            TestData.NewReviewedRequest(plumbing, category), "WO-000001", plumbing, category,
+            ServiceRequestPriority.Normal, "Title", "Description", 60,
+            TestData.AdminUserId, TestData.UtcNow);
+        var visit = Appointment.Schedule(
+            workOrder.Id, Guid.NewGuid(), start, 60, TestData.AdminUserId, start.AddDays(-1));
+        workOrder.MarkScheduled(TestData.AdminUserId, start.AddDays(-1));
+        var userId = Guid.NewGuid();
+        workOrder.Start(visit, userId, start);
+        var photo = workOrder.AddAttachment(visit, userId, "secret-name.jpg", "path", "image/jpeg", 1234, "secret caption", start);
+
+        var changed = AuditDetails.JobAttachmentChanged(photo.Id, ["Caption"]);
+        var deleted = AuditDetails.JobAttachmentDeleted(photo);
+
+        Assert.Equal($$"""{"attachmentId":"{{photo.Id}}","fields":["Caption"]}""", changed);
+        Assert.Equal($$"""{"attachmentId":"{{photo.Id}}","contentType":"image/jpeg","fileSizeBytes":1234}""", deleted);
     }
 }

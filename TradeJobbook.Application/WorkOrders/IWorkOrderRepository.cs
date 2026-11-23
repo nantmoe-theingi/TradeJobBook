@@ -29,8 +29,11 @@ public interface IWorkOrderRepository
     /// </summary>
     Task<WorkOrder?> GetWithRecordsForUpdateAsync(Guid workOrderId, CancellationToken ct);
 
+    /// <summary>Where one of the work order's photos is stored, or null if it has no such photo.</summary>
+    Task<JobPhotoFile?> GetPhotoFileAsync(Guid workOrderId, Guid attachmentId, CancellationToken ct);
+
     /// <summary>
-    /// The work order's labour, materials and notes with who recorded them, oldest first; when
+    /// The work order's labour, materials, notes and photos with who recorded them, oldest first; when
     /// <paramref name="createdUpToUtc"/> is given, only records created up to then.
     /// </summary>
     Task<JobRecordRows> GetJobRecordsAsync(Guid workOrderId, DateTime? createdUpToUtc, CancellationToken ct);

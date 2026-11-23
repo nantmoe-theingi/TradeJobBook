@@ -2,8 +2,11 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TradeJobbook.Api.Authentication;
 using TradeJobbook.Api.Models.Scheduling;
+using TradeJobbook.Api.Uploads;
 using TradeJobbook.Application.Scheduling;
+using TradeJobbook.Application.ServiceRequests;
 using TradeJobbook.Application.WorkOrders;
+using TradeJobbook.Domain.WorkOrders;
 
 namespace TradeJobbook.Api.Controllers;
 
@@ -139,6 +142,85 @@ public sealed class MyAppointmentsController : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public Task<ActionResult<MyJobDetailsResponse>> AddNote(Guid id, NoteRequest request, CancellationToken cancellationToken) =>
         ActAsync(id, () => _jobWorkService.AddNoteAsync(User.GetUserId(), id, request.Text, cancellationToken), cancellationToken);
+
+    // Room for the most photos one upload allows at the largest size, plus 1 MB for the caption and multipart framing.
+    private const long MaxPhotoUploadBytes = JobPhotosForm.MaxPhotosPerUpload * JobAttachment.MaxFileSizeBytes + 1024 * 1024;
+
+    /// <summary>
+    /// Adds one to ten photos (JPEG, PNG or HEIC, up to 10 MB each; at most 20 per work order) while the job is in
+    /// progress. Each file's content is checked before anything is stored.
+    /// </summary>
+    [HttpPost("{id:guid}/photos")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(MaxPhotoUploadBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxPhotoUploadBytes)]
+    [ProducesResponseType<MyJobDetailsResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<MyJobDetailsResponse>> AddPhotos(
+        Guid id, [FromForm] JobPhotosForm form, CancellationToken cancellationToken)
+    {
+        var uploadError = form.Photos.Count > JobPhotosForm.MaxPhotosPerUpload
+            ? $"Add at most {JobPhotosForm.MaxPhotosPerUpload} photos at a time."
+            : await PhotoUploadValidator.ValidateFilesAsync(form.Photos, cancellationToken);
+
+        if (uploadError is not null)
+        {
+            return Problem(statusCode: StatusCodes.Status400BadRequest, title: "The request is invalid.", detail: uploadError);
+        }
+
+        var openedStreams = new List<Stream>();
+        try
+        {
+            var photos = new List<AttachmentInput>();
+            foreach (var photo in form.Photos)
+            {
+                var stream = photo.OpenReadStream();
+                openedStreams.Add(stream);
+                photos.Add(new AttachmentInput(PhotoUploadValidator.GetDisplayFileName(photo), photo.ContentType, photo.Length, stream));
+            }
+
+            await _jobWorkService.AddPhotosAsync(User.GetUserId(), id, photos, form.Caption, cancellationToken);
+        }
+        finally
+        {
+            foreach (var stream in openedStreams)
+            {
+                await stream.DisposeAsync();
+            }
+        }
+
+        return await DetailsAsync(id, cancellationToken);
+    }
+
+    /// <summary>Changes the caption of one of the technician's own photos while the job is in progress.</summary>
+    [HttpPut("{id:guid}/photos/{photoId:guid}")]
+    [ProducesResponseType<MyJobDetailsResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public Task<ActionResult<MyJobDetailsResponse>> ChangePhotoCaption(
+        Guid id, Guid photoId, PhotoCaptionRequest request, CancellationToken cancellationToken) =>
+        ActAsync(id, () => _jobWorkService.ChangePhotoCaptionAsync(User.GetUserId(), id, photoId, request.Caption, cancellationToken), cancellationToken);
+
+    /// <summary>Deletes one of the technician's own photos while the job is in progress.</summary>
+    [HttpDelete("{id:guid}/photos/{photoId:guid}")]
+    [ProducesResponseType<MyJobDetailsResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public Task<ActionResult<MyJobDetailsResponse>> DeletePhoto(Guid id, Guid photoId, CancellationToken cancellationToken) =>
+        ActAsync(id, () => _jobWorkService.DeletePhotoAsync(User.GetUserId(), id, photoId, cancellationToken), cancellationToken);
+
+    /// <summary>
+    /// One of the job's photos, for display: any photo on the technician's current visit, or one added up to the end of
+    /// their completed visit. Never cached.
+    /// </summary>
+    [HttpGet("{id:guid}/photos/{photoId:guid}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetPhoto(Guid id, Guid photoId, CancellationToken cancellationToken) =>
+        this.InlinePhoto(await _myJobsService.OpenPhotoAsync(User.GetUserId(), id, photoId, cancellationToken));
 
     /// <summary>Runs an action, then returns the visit as it now stands.</summary>
     private async Task<ActionResult<MyJobDetailsResponse>> ActAsync(Guid id, Func<Task> action, CancellationToken cancellationToken)

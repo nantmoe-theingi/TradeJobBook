@@ -202,25 +202,31 @@ internal sealed class WorkOrderRepository : IWorkOrderRepository
 
     public async Task<JobRecordRows> GetJobRecordsAsync(Guid workOrderId, DateTime? createdUpToUtc, CancellationToken ct)
     {
+        // Records saved together (such as several photos in one upload) share a time; the ID keeps their order stable.
 
         var labour = await _dbContext.LabourEntries.AsNoTracking()
             .Where(e => e.WorkOrderId == workOrderId && (createdUpToUtc == null || e.CreatedAtUtc <= createdUpToUtc))
-            .OrderBy(e => e.StartUtc).ThenBy(e => e.CreatedAtUtc)
+            .OrderBy(e => e.StartUtc).ThenBy(e => e.CreatedAtUtc).ThenBy(e => e.Id)
             .ToListAsync(ct);
         var materials = await _dbContext.MaterialUsages.AsNoTracking()
             .Where(m => m.WorkOrderId == workOrderId && (createdUpToUtc == null || m.CreatedAtUtc <= createdUpToUtc))
-            .OrderBy(m => m.CreatedAtUtc)
+            .OrderBy(m => m.CreatedAtUtc).ThenBy(m => m.Id)
             .ToListAsync(ct);
         var notes = await _dbContext.JobNotes.AsNoTracking()
             .Where(n => n.WorkOrderId == workOrderId && (createdUpToUtc == null || n.CreatedAtUtc <= createdUpToUtc))
-            .OrderBy(n => n.CreatedAtUtc)
+            .OrderBy(n => n.CreatedAtUtc).ThenBy(n => n.Id)
+            .ToListAsync(ct);
+        var photos = await _dbContext.JobAttachments.AsNoTracking()
+            .Where(a => a.WorkOrderId == workOrderId && (createdUpToUtc == null || a.CreatedAtUtc <= createdUpToUtc))
+            .OrderBy(a => a.CreatedAtUtc).ThenBy(a => a.Id)
             .ToListAsync(ct);
 
         var names = await JobLookups.UserNamesAsync(
             _dbContext,
             labour.Select(e => (Guid?)e.CreatedByUserId)
                 .Concat(materials.Select(m => (Guid?)m.CreatedByUserId))
-                .Concat(notes.Select(n => (Guid?)n.CreatedByUserId)),
+                .Concat(notes.Select(n => (Guid?)n.CreatedByUserId))
+                .Concat(photos.Select(a => (Guid?)a.CreatedByUserId)),
             ct);
         string NameOf(Guid userId) => names.GetValueOrDefault(userId, string.Empty);
 
@@ -230,8 +236,18 @@ internal sealed class WorkOrderRepository : IWorkOrderRepository
             materials.Select(m => new JobRecordRow<MaterialUsageData>(
                 m.Id, m.AppointmentId, new MaterialUsageData(m.Description, m.Quantity, m.Unit), m.CreatedByUserId, NameOf(m.CreatedByUserId), m.CreatedAtUtc)).ToList(),
             notes.Select(n => new JobRecordRow<string>(
-                n.Id, n.AppointmentId, n.Text, n.CreatedByUserId, NameOf(n.CreatedByUserId), n.CreatedAtUtc)).ToList());
+                n.Id, n.AppointmentId, n.Text, n.CreatedByUserId, NameOf(n.CreatedByUserId), n.CreatedAtUtc)).ToList(),
+            photos.Select(a => new JobRecordRow<PhotoData>(
+                a.Id, a.AppointmentId, new PhotoData(a.OriginalFileName, a.ContentType, a.FileSizeBytes, a.Caption),
+                a.CreatedByUserId, NameOf(a.CreatedByUserId), a.CreatedAtUtc)).ToList());
     }
+
+    public Task<JobPhotoFile?> GetPhotoFileAsync(Guid workOrderId, Guid attachmentId, CancellationToken ct) =>
+        _dbContext.JobAttachments
+            .AsNoTracking()
+            .Where(a => a.Id == attachmentId && a.WorkOrderId == workOrderId)
+            .Select(a => new JobPhotoFile(a.StoragePath, a.ContentType, a.OriginalFileName, a.CreatedAtUtc))
+            .SingleOrDefaultAsync(ct);
 
     public void Add(WorkOrder workOrder)
     {

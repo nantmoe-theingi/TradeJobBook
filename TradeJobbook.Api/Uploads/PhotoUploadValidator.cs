@@ -18,6 +18,7 @@ internal static class PhotoUploadValidator
     // HEIF/HEIC major brands (ISO/IEC 23008-12). Stored at bytes 8–11, after the "ftyp" box type at bytes 4–7.
     private static readonly HashSet<string> HeicBrands = ["heic", "heix", "hevc", "hevx", "heim", "heis", "mif1", "msf1"];
 
+    /// <summary>Checks a service request's photos: at most 10, each acceptable.</summary>
     /// <returns>An error message for the first rejected photo, or null if all photos are acceptable.</returns>
     public static async Task<string?> ValidateAsync(IReadOnlyList<IFormFile> photos, CancellationToken ct)
     {
@@ -26,6 +27,16 @@ internal static class PhotoUploadValidator
             return $"A service request can have at most {ServiceRequest.MaxAttachments} photos.";
         }
 
+        return await ValidateFilesAsync(photos, ct);
+    }
+
+    /// <summary>
+    /// Checks each photo's size, type and actual content (the same rules for request and job photos). The caller checks
+    /// how many photos are allowed.
+    /// </summary>
+    /// <returns>An error message for the first rejected photo, or null if all photos are acceptable.</returns>
+    public static async Task<string?> ValidateFilesAsync(IReadOnlyList<IFormFile> photos, CancellationToken ct)
+    {
         foreach (var photo in photos)
         {
             var name = GetDisplayFileName(photo);

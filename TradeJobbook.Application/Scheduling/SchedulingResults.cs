@@ -77,7 +77,12 @@ public sealed record MyJob(
     string? CompletionSummary);
 
 /// <summary>A visit with the work records the technician may see on it.</summary>
-public sealed record MyJobDetails(MyJob Job, IReadOnlyList<LabourRecord> Labour, IReadOnlyList<MaterialRecord> Materials, IReadOnlyList<NoteRecord> Notes);
+public sealed record MyJobDetails(
+    MyJob Job,
+    IReadOnlyList<LabourRecord> Labour,
+    IReadOnlyList<MaterialRecord> Materials,
+    IReadOnlyList<NoteRecord> Notes,
+    IReadOnlyList<PhotoRecord> Photos);
 
 /// <summary>A labour entry; <see cref="IsOwn"/> says whether the viewer recorded it (and so may change it).</summary>
 public sealed record LabourRecord(
@@ -86,6 +91,11 @@ public sealed record LabourRecord(
 public sealed record MaterialRecord(
     Guid Id, Guid AppointmentId, string Description, decimal Quantity, string Unit, string RecordedByName, DateTime CreatedAtUtc, bool IsOwn);
 
+/// <summary>A job photo's details (never its storage path). The file is downloaded separately.</summary>
+public sealed record PhotoRecord(
+    Guid Id, Guid AppointmentId, string OriginalFileName, string ContentType, long FileSizeBytes, string? Caption,
+    string RecordedByName, DateTime CreatedAtUtc, bool IsOwn);
+
 /// <summary>A note. Notes are append-only, so none can be changed.</summary>
 public sealed record NoteRecord(Guid Id, Guid AppointmentId, string Text, string RecordedByName, DateTime CreatedAtUtc);
 
@@ -93,13 +103,19 @@ public sealed record NoteRecord(Guid Id, Guid AppointmentId, string Text, string
 public sealed record JobRecordRows(
     IReadOnlyList<JobRecordRow<LabourEntryData>> Labour,
     IReadOnlyList<JobRecordRow<MaterialUsageData>> Materials,
-    IReadOnlyList<JobRecordRow<string>> Notes);
+    IReadOnlyList<JobRecordRow<string>> Notes,
+    IReadOnlyList<JobRecordRow<PhotoData>> Photos);
 
 public sealed record JobRecordRow<T>(Guid Id, Guid AppointmentId, T Data, Guid RecordedByUserId, string RecordedByName, DateTime CreatedAtUtc);
 
 public sealed record LabourEntryData(DateTime StartUtc, DateTime EndUtc, string? Note);
 
 public sealed record MaterialUsageData(string Description, decimal Quantity, string Unit);
+
+public sealed record PhotoData(string OriginalFileName, string ContentType, long FileSizeBytes, string? Caption);
+
+/// <summary>Where a job photo is stored, and when it was added (for deciding who may see it).</summary>
+public sealed record JobPhotoFile(string StoragePath, string ContentType, string OriginalFileName, DateTime CreatedAtUtc);
 
 /// <summary>A technician's jobs for a run of New Zealand days (inclusive), earliest first.</summary>
 public sealed record MyJobs(DateOnly From, DateOnly To, IReadOnlyList<MyJob> Jobs);

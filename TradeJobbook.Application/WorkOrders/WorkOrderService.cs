@@ -24,6 +24,7 @@ public sealed class WorkOrderService
     private readonly IWorkOrderNumberGenerator _numberGenerator;
     private readonly IAuditLog _auditLog;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IFileStorage _fileStorage;
     private readonly TimeProvider _timeProvider;
 
     public WorkOrderService(
@@ -33,6 +34,7 @@ public sealed class WorkOrderService
         IWorkOrderNumberGenerator numberGenerator,
         IAuditLog auditLog,
         IUnitOfWork unitOfWork,
+        IFileStorage fileStorage,
         TimeProvider timeProvider)
     {
         _serviceRequestRepository = serviceRequestRepository;
@@ -41,6 +43,7 @@ public sealed class WorkOrderService
         _numberGenerator = numberGenerator;
         _auditLog = auditLog;
         _unitOfWork = unitOfWork;
+        _fileStorage = fileStorage;
         _timeProvider = timeProvider;
     }
 
@@ -51,6 +54,19 @@ public sealed class WorkOrderService
     public async Task<WorkOrderDetails> GetAsync(Guid workOrderId, CancellationToken ct) =>
         await _workOrderRepository.GetDetailsAsync(workOrderId, ct)
             ?? throw new NotFoundException(nameof(WorkOrder), workOrderId);
+
+    /// <summary>Opens one of the work order's job photos, for office staff.</summary>
+    /// <exception cref="NotFoundException">No such work order photo, or its file is missing from storage.</exception>
+    public async Task<AttachmentDownload> OpenPhotoAsync(Guid workOrderId, Guid attachmentId, CancellationToken ct)
+    {
+        var file = await _workOrderRepository.GetPhotoFileAsync(workOrderId, attachmentId, ct)
+            ?? throw new NotFoundException(nameof(JobAttachment), attachmentId);
+
+        var content = await _fileStorage.OpenReadAsync(file.StoragePath, ct)
+            ?? throw new NotFoundException(nameof(JobAttachment), attachmentId);
+
+        return new AttachmentDownload(content, file.ContentType, file.OriginalFileName);
+    }
 
     /// <summary>
     /// Converts a Reviewed request into a Draft work order, in one transaction: creates the work order and its first

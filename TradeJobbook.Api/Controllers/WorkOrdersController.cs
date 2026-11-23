@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using TradeJobbook.Api.Authentication;
 using TradeJobbook.Api.Models.Scheduling;
 using TradeJobbook.Api.Models.WorkOrders;
+using TradeJobbook.Api.Uploads;
 using TradeJobbook.Application.Scheduling;
 using TradeJobbook.Application.WorkOrders;
 using TradeJobbook.Domain.WorkOrders;
@@ -59,6 +60,13 @@ public sealed class WorkOrdersController : ControllerBase
         Guid id, EditWorkOrderRequest request, CancellationToken cancellationToken) =>
         Ok(WorkOrderResponse.From(
             await _workOrderService.EditAsync(id, request.ToCommand(), User.GetUserId(), cancellationToken)));
+
+    /// <summary>One of the work order's job photos, for display in the browser. Never cached.</summary>
+    [HttpGet("{id:guid}/photos/{photoId:guid}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetPhoto(Guid id, Guid photoId, CancellationToken cancellationToken) =>
+        this.InlinePhoto(await _workOrderService.OpenPhotoAsync(id, photoId, cancellationToken));
 
     /// <summary>
     /// Which technicians can take the work order at the proposed time, and why the others can't. Start includes its UTC

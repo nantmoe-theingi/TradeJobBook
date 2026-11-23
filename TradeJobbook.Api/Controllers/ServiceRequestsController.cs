@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Net.Http.Headers;
 using TradeJobbook.Api.Authentication;
 using TradeJobbook.Api.Models.ServiceRequests;
 using TradeJobbook.Api.Models.WorkOrders;
@@ -61,14 +60,7 @@ public sealed class ServiceRequestsController : ControllerBase
     {
         var download = await _reviewService.OpenAttachmentAsync(id, attachmentId, cancellationToken);
 
-        Response.Headers.CacheControl = "private, no-store";
-        Response.Headers.XContentTypeOptions = "nosniff";
-        var disposition = new ContentDispositionHeaderValue("inline");
-        disposition.SetHttpFileName(download.FileName);
-        Response.Headers.ContentDisposition = disposition.ToString();
-
-        // The stream is disposed by the framework once the response is sent.
-        return File(download.Content, download.ContentType);
+        return this.InlinePhoto(download);
     }
 
     /// <summary>Marks a New request as reviewed, with an optional note. A request that isn't New returns 409.</summary>

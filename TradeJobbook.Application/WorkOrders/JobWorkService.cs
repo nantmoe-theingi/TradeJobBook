@@ -1,8 +1,11 @@
+using Microsoft.Extensions.Logging;
 using TradeJobbook.Application.Audit;
 using TradeJobbook.Application.Common;
 using TradeJobbook.Application.Scheduling;
+using TradeJobbook.Application.ServiceRequests;
 using TradeJobbook.Application.Technicians;
 using TradeJobbook.Domain.Audit;
+using TradeJobbook.Domain.Common;
 using TradeJobbook.Domain.Scheduling;
 using TradeJobbook.Domain.WorkOrders;
 
@@ -21,7 +24,9 @@ namespace TradeJobbook.Application.WorkOrders;
 /// appointment's start time, or someone else's record: <see cref="ConflictException"/>;</item>
 /// <item>invalid values: DomainException, from the domain.</item>
 /// </list>
-/// Changes and deletions of labour and materials are audited in the same transaction; additions and notes are not.
+/// Changes and deletions of labour, materials and photos are audited in the same transaction; additions and notes are
+/// not. Photo files are stored only once every check has passed, and are removed again if saving fails; a deleted
+/// photo's file is removed after the deletion is committed.
 /// </remarks>
 public sealed class JobWorkService
 {
@@ -35,7 +40,9 @@ public sealed class JobWorkService
     private readonly IWorkOrderRepository _workOrderRepository;
     private readonly IAuditLog _auditLog;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IFileStorage _fileStorage;
     private readonly TimeProvider _timeProvider;
+    private readonly ILogger<JobWorkService> _logger;
 
     public JobWorkService(
         ITechnicianRepository technicianRepository,
@@ -43,14 +50,18 @@ public sealed class JobWorkService
         IWorkOrderRepository workOrderRepository,
         IAuditLog auditLog,
         IUnitOfWork unitOfWork,
-        TimeProvider timeProvider)
+        IFileStorage fileStorage,
+        TimeProvider timeProvider,
+        ILogger<JobWorkService> logger)
     {
         _technicianRepository = technicianRepository;
         _appointmentRepository = appointmentRepository;
         _workOrderRepository = workOrderRepository;
         _auditLog = auditLog;
         _unitOfWork = unitOfWork;
+        _fileStorage = fileStorage;
         _timeProvider = timeProvider;
+        _logger = logger;
     }
 
     /// <summary>Scheduled → In progress, at or after the appointment's start time.</summary>
@@ -154,13 +165,96 @@ public sealed class JobWorkService
             job.WorkOrder.AddNote(job.Appointment, userId, text ?? string.Empty, job.UtcNow);
         });
 
+    /// <summary>
+    /// Adds photos (already checked for type, size and content by the caller), each with the same optional caption. At
+    /// most 20 per work order: an upload that would go over is refused before any file is stored.
+    /// </summary>
+    public async Task AddPhotosAsync(
+        Guid userId, Guid appointmentId, IReadOnlyList<AttachmentInput> photos, string? caption, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(photos);
+        var savedPaths = new List<string>();
+
+        try
+        {
+            await RunAsync(userId, appointmentId, ct, async job =>
+            {
+                RequireRecording(job.WorkOrder);
+
+                if (photos.Count == 0)
+                {
+                    throw new DomainException("Choose at least one photo.");
+                }
+
+                if (job.WorkOrder.Attachments.Count + photos.Count > WorkOrder.MaxAttachments)
+                {
+                    var remaining = WorkOrder.MaxAttachments - job.WorkOrder.Attachments.Count;
+                    throw new DomainException(
+                        $"A work order can have at most {WorkOrder.MaxAttachments} photos; {remaining} more can be added.");
+                }
+
+                foreach (var photo in photos)
+                {
+                    var storagePath = await _fileStorage.SaveAsync(photo.Content, photo.FileName, photo.ContentType, ct);
+                    savedPaths.Add(storagePath);
+
+                    job.WorkOrder.AddAttachment(
+                        job.Appointment, userId, photo.FileName, storagePath, photo.ContentType, photo.FileSizeBytes, caption, job.UtcNow);
+                }
+            });
+        }
+        catch
+        {
+            await DeleteFilesAsync(savedPaths);
+            throw;
+        }
+    }
+
+    /// <summary>Changes the caption of one of the technician's own photos (blank removes it).</summary>
+    public Task ChangePhotoCaptionAsync(Guid userId, Guid appointmentId, Guid attachmentId, string? caption, CancellationToken ct) =>
+        RunAsync(userId, appointmentId, ct, job =>
+        {
+            RequireRecording(job.WorkOrder);
+            RequireOwn(job.WorkOrder.Attachments, attachmentId, userId, a => a.Id, a => a.CreatedByUserId, nameof(JobAttachment));
+
+            if (job.WorkOrder.ChangeAttachmentCaption(attachmentId, userId, caption) == true)
+            {
+                Audit(job, AuditAction.JobAttachmentChanged, AuditDetails.JobAttachmentChanged(attachmentId, ["Caption"]));
+            }
+        });
+
+    /// <summary>Deletes one of the technician's own photos; the stored file is removed once the deletion is saved.</summary>
+    public async Task DeletePhotoAsync(Guid userId, Guid appointmentId, Guid attachmentId, CancellationToken ct)
+    {
+        string? storagePath = null;
+
+        await RunAsync(userId, appointmentId, ct, job =>
+        {
+            RequireRecording(job.WorkOrder);
+            RequireOwn(job.WorkOrder.Attachments, attachmentId, userId, a => a.Id, a => a.CreatedByUserId, nameof(JobAttachment));
+
+            var deleted = job.WorkOrder.DeleteAttachment(attachmentId, userId)!;
+            storagePath = deleted.StoragePath;
+            Audit(job, AuditAction.JobAttachmentDeleted, AuditDetails.JobAttachmentDeleted(deleted));
+        });
+
+        await DeleteFilesAsync([storagePath!]);
+    }
+
     private sealed record JobContext(WorkOrder WorkOrder, Appointment Appointment, Guid UserId, DateTime UtcNow);
 
     /// <summary>
     /// Checks the appointment is the signed-in technician's, locks its work order, reloads the appointment, checks it is
     /// still the current visit, runs the action and saves everything (with any audit event) together.
     /// </summary>
-    private async Task RunAsync(Guid userId, Guid appointmentId, CancellationToken ct, Action<JobContext> action)
+    private Task RunAsync(Guid userId, Guid appointmentId, CancellationToken ct, Action<JobContext> action) =>
+        RunAsync(userId, appointmentId, ct, job =>
+        {
+            action(job);
+            return Task.CompletedTask;
+        });
+
+    private async Task RunAsync(Guid userId, Guid appointmentId, CancellationToken ct, Func<JobContext, Task> action)
     {
         var technicianId = await _technicianRepository.GetIdByUserIdAsync(userId, ct);
         var ownership = await _appointmentRepository.GetOwnershipAsync(appointmentId, ct);
@@ -181,10 +275,29 @@ public sealed class JobWorkService
         Require(appointment.Status == AppointmentStatus.Scheduled,
             appointment.Outcome == AppointmentOutcome.JobCompleted ? CompletedMessage : NotCurrentMessage);
 
-        action(new JobContext(workOrder, appointment, userId, _timeProvider.GetUtcNow().UtcDateTime));
+        await action(new JobContext(workOrder, appointment, userId, _timeProvider.GetUtcNow().UtcDateTime));
 
         await _unitOfWork.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+    }
+
+    /// <summary>
+    /// Best-effort removal of stored photo files. Runs even if the request was cancelled, and never replaces the
+    /// original error: a file that can't be removed is logged (by its storage path only) and left behind.
+    /// </summary>
+    private async Task DeleteFilesAsync(IEnumerable<string> storagePaths)
+    {
+        foreach (var storagePath in storagePaths)
+        {
+            try
+            {
+                await _fileStorage.DeleteAsync(storagePath, CancellationToken.None);
+            }
+            catch (Exception exception)
+            {
+                _logger.LogWarning(exception, "Failed to delete stored job photo {StoragePath}.", storagePath);
+            }
+        }
     }
 
     private void Audit(JobContext job, AuditAction action, string details) =>

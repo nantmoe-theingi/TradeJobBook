@@ -50,6 +50,18 @@ public static class AuditDetails
     public static string MaterialUsageDeleted(MaterialUsage usage) =>
         Serialize(new { materialUsageId = usage.Id, quantity = usage.Quantity });
 
+    /// <summary>Which fields of a job photo changed (the caption). The caption's text is never copied.</summary>
+    public static string JobAttachmentChanged(Guid attachmentId, IEnumerable<string> fieldNames) =>
+        Serialize(new { attachmentId, fields = fieldNames.ToList() });
+
+    /// <summary>A deleted job photo's type and size. Its file name and caption are never copied.</summary>
+    public static string JobAttachmentDeleted(JobAttachment attachment) => Serialize(new
+    {
+        attachmentId = attachment.Id,
+        contentType = attachment.ContentType,
+        fileSizeBytes = attachment.FileSizeBytes
+    });
+
     /// <summary>The time range only. The reason is private and deliberately left out.</summary>
     public static string TimeOff(DateTime startUtc, DateTime endUtc) =>
         Serialize(new { startUtc, endUtc });
