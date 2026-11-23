@@ -15,7 +15,10 @@ public sealed record TechnicianOption(
 /// <summary>Every technician's availability for a proposed slot: available technicians first, then by name.</summary>
 public sealed record TechnicianOptions(DateTime StartUtc, DateTime EndUtc, int DurationMinutes, IReadOnlyList<TechnicianOption> Technicians);
 
-/// <summary>A scheduled appointment as shown on the weekly calendar.</summary>
+/// <summary>
+/// A scheduled or completed appointment as shown on the weekly calendar, with the visit's status and outcome and the
+/// job's current status (for example In progress).
+/// </summary>
 public sealed record CalendarAppointment(
     Guid AppointmentId,
     Guid TechnicianId,
@@ -27,7 +30,10 @@ public sealed record CalendarAppointment(
     string CustomerName,
     string PropertyAddress,
     DateTime StartUtc,
-    DateTime EndUtc);
+    DateTime EndUtc,
+    AppointmentStatus AppointmentStatus,
+    AppointmentOutcome? Outcome,
+    WorkOrderStatus WorkOrderStatus);
 
 /// <summary>Technicians as rows and the seven New Zealand days (Monday first) as columns.</summary>
 public sealed record WeekSchedule(DateOnly WeekStart, DateTime StartUtc, DateTime EndUtc, IReadOnlyList<DateOnly> Days, IReadOnlyList<TechnicianWeek> Technicians);

@@ -79,7 +79,10 @@ public sealed class SchedulingService
         return new TechnicianOptions(slot.StartUtc, slot.EndUtc, slot.DurationMinutes, options);
     }
 
-    /// <summary>Books a technician for a Draft work order, which becomes Scheduled (recorded in its status history).</summary>
+    /// <summary>
+    /// Books a technician for a Draft work order (first visit) or an On hold one (another visit); it becomes Scheduled
+    /// (recorded in its status history).
+    /// </summary>
     /// <exception cref="ConflictException">
     /// The work order is already scheduled, its category is no longer active, or the technician isn't available.
     /// </exception>
@@ -93,9 +96,10 @@ public sealed class SchedulingService
         {
             var workOrder = await LockWorkOrderAsync(workOrderId, ct);
 
-            if (workOrder.Status != WorkOrderStatus.Draft)
+            // A first visit (Draft) or another visit after "needs another visit" (On hold).
+            if (workOrder.Status is not (WorkOrderStatus.Draft or WorkOrderStatus.OnHold))
             {
-                throw new ConflictException("This work order already has a scheduled appointment. Reschedule it instead.");
+                throw new ConflictException(WorkOrderStatusMessages.CantSchedule(workOrder.Status));
             }
 
             var appointment = await PrepareAppointmentAsync(workOrder, command, actorUserId, utcNow, ct);
@@ -144,7 +148,8 @@ public sealed class SchedulingService
 
     /// <summary>
     /// Cancels a Scheduled work order's appointment (a reason of up to 500 characters is required). The work order
-    /// returns to Draft, with the reason in its status history, so it can be edited and scheduled again.
+    /// returns to Draft for a first visit (so it can be edited and scheduled again), or to On hold for a later visit, with
+    /// the reason in its status history.
     /// </summary>
     public async Task<WorkOrderDetails> CancelAppointmentAsync(Guid workOrderId, string? reason, Guid actorUserId, CancellationToken ct)
     {
@@ -209,9 +214,11 @@ public sealed class SchedulingService
 
     private async Task<Appointment> GetCurrentAppointmentAsync(WorkOrder workOrder, string notScheduledMessage, CancellationToken ct)
     {
+        // Only a Scheduled work order's appointment can be changed: once the job is in progress, the technician decides
+        // (with "needs another visit"), and a completed job is final.
         if (workOrder.Status != WorkOrderStatus.Scheduled)
         {
-            throw new ConflictException(notScheduledMessage);
+            throw new ConflictException(WorkOrderStatusMessages.NoAppointmentToChange(workOrder.Status, notScheduledMessage));
         }
 
         return await _appointmentRepository.GetScheduledForWorkOrderAsync(workOrder.Id, ct)

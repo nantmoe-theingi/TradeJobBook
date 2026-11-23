@@ -49,19 +49,42 @@ internal sealed class WorkOrderRepository : IWorkOrderRepository
             .Take(maxResults)
             .ToListAsync(ct);
 
+        // Each work order's visit to show: the scheduled one, or else the most recent completed one.
+        var ids = rows.Select(r => r.Id).ToList();
+        var visits = await (
+                from appointment in _dbContext.Appointments.AsNoTracking()
+                join technician in _dbContext.Technicians on appointment.TechnicianId equals technician.Id
+                join user in _dbContext.Users on technician.UserId equals user.Id
+                where ids.Contains(appointment.WorkOrderId)
+                    && (appointment.Status == AppointmentStatus.Scheduled || appointment.Status == AppointmentStatus.Completed)
+                select new { appointment.WorkOrderId, appointment.Status, appointment.StartUtc, appointment.EndUtc, user.DisplayName })
+            .ToListAsync(ct);
+        var visitByWorkOrder = visits
+            .GroupBy(v => v.WorkOrderId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderBy(v => v.Status == AppointmentStatus.Scheduled ? 0 : 1).ThenByDescending(v => v.StartUtc).First());
+
         return rows
-            .Select(r => new WorkOrderSummary(
-                r.Id,
-                r.ReferenceNumber,
-                r.Status,
-                r.Priority,
-                r.Title,
-                DisplayFormat.CustomerName(r.FirstName, r.LastName, r.CompanyName),
-                DisplayFormat.Address(r.StreetAddress, r.Suburb, r.City, r.Postcode),
-                r.TradeTypeName,
-                r.CategoryName,
-                r.EstimatedDurationMinutes,
-                r.CreatedAtUtc))
+            .Select(r =>
+            {
+                var visit = visitByWorkOrder.GetValueOrDefault(r.Id);
+                return new WorkOrderSummary(
+                    r.Id,
+                    r.ReferenceNumber,
+                    r.Status,
+                    r.Priority,
+                    r.Title,
+                    DisplayFormat.CustomerName(r.FirstName, r.LastName, r.CompanyName),
+                    DisplayFormat.Address(r.StreetAddress, r.Suburb, r.City, r.Postcode),
+                    r.TradeTypeName,
+                    r.CategoryName,
+                    r.EstimatedDurationMinutes,
+                    r.CreatedAtUtc,
+                    visit?.DisplayName,
+                    visit?.StartUtc,
+                    visit?.EndUtc);
+            })
             .ToList();
     }
 
@@ -108,9 +131,12 @@ internal sealed class WorkOrderRepository : IWorkOrderRepository
             _dbContext,
             history.Select(c => (Guid?)c.ChangedByUserId)
                 .Append(workOrder.CreatedByUserId)
-                .Concat(appointments.SelectMany(a => new[] { (Guid?)a.CreatedByUserId, a.CancelledByUserId }))
-                .Concat(technicianUserIds.Values.Select(id => (Guid?)id)),
+                .Concat(appointments.SelectMany(a => new[] { (Guid?)a.CreatedByUserId, a.CancelledByUserId, a.CompletedByUserId }))
+                .Concat(technicianUserIds.Values.Select(id => (Guid?)id))
+                .Append(workOrder.StartedByUserId)
+                .Append(workOrder.CompletedByUserId),
             ct);
+        string? NameOrNull(Guid? userId) => userId is { } id ? userNames.GetValueOrDefault(id, string.Empty) : null;
 
         AppointmentResult ToResult(Appointment a) => new(
             a.Id,
@@ -125,8 +151,31 @@ internal sealed class WorkOrderRepository : IWorkOrderRepository
             userNames.GetValueOrDefault(a.CreatedByUserId, string.Empty),
             a.CancelledAtUtc,
             a.CancelledByUserId,
-            a.CancelledByUserId is { } cancelledBy ? userNames.GetValueOrDefault(cancelledBy, string.Empty) : null,
-            a.CancellationReason);
+            NameOrNull(a.CancelledByUserId),
+            a.CancellationReason,
+            a.Outcome,
+            a.OutcomeReason,
+            a.CompletedAtUtc,
+            a.CompletedByUserId,
+            NameOrNull(a.CompletedByUserId));
+
+        // The office sees every visit's records.
+        var records = await GetJobRecordsAsync(workOrderId, createdUpToUtc: null, ct);
+        var workDone = new WorkDoneResult(
+            workOrder.StartedAtUtc,
+            NameOrNull(workOrder.StartedByUserId),
+            workOrder.CompletedAtUtc,
+            NameOrNull(workOrder.CompletedByUserId),
+            workOrder.CompletionSummary,
+            (int)records.Labour.Sum(r => (r.Data.EndUtc - r.Data.StartUtc).TotalMinutes),
+            records.Labour.Select(r => new LabourRecord(
+                r.Id, r.AppointmentId, r.Data.StartUtc, r.Data.EndUtc, r.Data.Note, r.RecordedByName, r.CreatedAtUtc, IsOwn: false)).ToList(),
+            records.Materials.Select(r => new MaterialRecord(
+                r.Id, r.AppointmentId, r.Data.Description, r.Data.Quantity, r.Data.Unit, r.RecordedByName, r.CreatedAtUtc, IsOwn: false)).ToList(),
+            records.Notes.Select(r => new NoteRecord(r.Id, r.AppointmentId, r.Data, r.RecordedByName, r.CreatedAtUtc)).ToList(),
+            records.Photos.Select(r => new PhotoRecord(
+                r.Id, r.AppointmentId, r.Data.OriginalFileName, r.Data.ContentType, r.Data.FileSizeBytes, r.Data.Caption,
+                r.RecordedByName, r.CreatedAtUtc, IsOwn: false)).ToList());
 
         return new WorkOrderDetails(
             workOrder.Id,
@@ -152,7 +201,9 @@ internal sealed class WorkOrderRepository : IWorkOrderRepository
                     userNames.GetValueOrDefault(c.ChangedByUserId, string.Empty), c.Note))
                 .ToList(),
             appointments.Where(a => a.Status == AppointmentStatus.Scheduled).Select(ToResult).SingleOrDefault(),
-            appointments.Where(a => a.Status == AppointmentStatus.Cancelled).Select(ToResult).ToList());
+            appointments.Where(a => a.Status == AppointmentStatus.Cancelled).Select(ToResult).ToList(),
+            appointments.Where(a => a.Status == AppointmentStatus.Completed).OrderByDescending(a => a.StartUtc).Select(ToResult).ToList(),
+            workDone);
     }
 
     public async Task<WorkOrder?> GetForEditAsync(Guid workOrderId, uint expectedRowVersion, CancellationToken ct)

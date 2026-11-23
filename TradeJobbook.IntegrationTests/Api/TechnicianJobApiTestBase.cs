@@ -4,11 +4,8 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Mvc.Testing.Handlers;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TradeJobbook.Domain.Audit;
-using TradeJobbook.Domain.Scheduling;
-using TradeJobbook.Infrastructure.Persistence;
 using TradeJobbook.Infrastructure.Persistence.Seed;
 using TradeJobbook.IntegrationTests.Support;
 
@@ -41,7 +38,20 @@ public abstract class TechnicianJobApiTestBase : ApiTestBase, IAsyncLifetime
         Clock = new AdjustableTimeProvider(NzTime.At(Monday, 8));
         _technicianHost = Factory.WithWebHostBuilder(builder =>
             builder.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(Clock)));
+
+        // The administrator also has a session on the same host, so office actions taken during the day (scheduling,
+        // cancelling) are timestamped on the same clock as the technicians' actions.
+        var antiforgery = new AntiforgeryHeaderHandler();
+        Office = _technicianHost.CreateDefaultClient(new Uri("https://localhost"), antiforgery, new CookieContainerHandler());
+        _technicianClients.Add(Office);
+        Assert.Equal(HttpStatusCode.OK, (await SignInAsync(Office, antiforgery, SignedInAdministratorEmail, TestUsers.Password)).StatusCode);
     }
+
+    /// <summary>
+    /// The administrator, on the technicians' clock. Use it for office actions whose timing matters next to the
+    /// technicians' (the base Client uses the real clock, which is before the test's Monday).
+    /// </summary>
+    protected HttpClient Office { get; private set; } = null!;
 
     public new async Task DisposeAsync()
     {
@@ -74,7 +84,7 @@ public abstract class TechnicianJobApiTestBase : ApiTestBase, IAsyncLifetime
         var requestId = await CreateServiceRequestAsync();
         await Client.PostAsJsonAsync($"/api/service-requests/{requestId}/review", new { });
         var workOrderId = (await ReadJsonAsync(await Client.PostAsJsonAsync($"/api/service-requests/{requestId}/convert", new { }))).GetProperty("id").GetGuid();
-        var scheduled = await Client.PostAsJsonAsync($"/api/work-orders/{workOrderId}/appointment", new { technicianId, start = start ?? NineAm });
+        var scheduled = await Office.PostAsJsonAsync($"/api/work-orders/{workOrderId}/appointment", new { technicianId, start = start ?? NineAm });
         Assert.True(scheduled.StatusCode == HttpStatusCode.OK, await scheduled.Content.ReadAsStringAsync());
         return (workOrderId, (await ReadJsonAsync(scheduled)).GetProperty("appointment").GetProperty("id").GetGuid());
     }
@@ -107,18 +117,11 @@ public abstract class TechnicianJobApiTestBase : ApiTestBase, IAsyncLifetime
     protected async Task<List<AuditEvent>> WorkOrderAuditAsync(Guid workOrderId) =>
         (await GetAuditEventsAsync()).Where(e => e.TargetId == workOrderId).ToList();
 
-    /// <summary>Books another visit for an on-hold work order the way the scheduling service will in step 4.</summary>
-    protected async Task<Guid> BookAnotherVisitDirectlyAsync(Guid workOrderId, Guid technicianId, DateTimeOffset start)
+    /// <summary>The office schedules another visit for an on-hold work order (through the API). Returns the new appointment's ID.</summary>
+    protected async Task<Guid> BookAnotherVisitAsync(Guid workOrderId, Guid technicianId, DateTimeOffset start)
     {
-        await using var scope = Database.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var adminId = await UserIdOfAsync(SignedInAdministratorEmail);
-        var workOrder = await db.WorkOrders.SingleAsync(w => w.Id == workOrderId);
-        var now = Clock.GetUtcNow().UtcDateTime;
-        var appointment = Appointment.Schedule(workOrderId, technicianId, start.UtcDateTime, 60, adminId, now);
-        workOrder.MarkScheduled(adminId, now);
-        db.Appointments.Add(appointment);
-        await db.SaveChangesAsync();
-        return appointment.Id;
+        var response = await Office.PostAsJsonAsync($"/api/work-orders/{workOrderId}/appointment", new { technicianId, start });
+        Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        return (await ReadJsonAsync(response)).GetProperty("appointment").GetProperty("id").GetGuid();
     }
 }

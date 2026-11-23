@@ -1,15 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.AspNetCore.Mvc.Testing.Handlers;
-using Microsoft.AspNetCore.TestHost;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using TradeJobbook.Domain.Audit;
-using TradeJobbook.Domain.Scheduling;
-using TradeJobbook.Infrastructure.Persistence;
-using TradeJobbook.Infrastructure.Persistence.Seed;
 using TradeJobbook.IntegrationTests.Support;
 
 namespace TradeJobbook.IntegrationTests.Api;
@@ -291,8 +283,8 @@ public sealed class JobWorkApiTests : TechnicianJobApiTestBase
             .GetProperty("labour")[0].GetProperty("id").GetGuid();
         await OkJsonAsync(await PostAsync(zoe, $"/api/me/appointments/{firstVisit}/needs-another-visit", new { reason = "Part on order" }));
 
-        // The office books Ana for 13:00 (scheduling an on-hold work order through the API arrives in step 4).
-        var secondVisit = await BookAnotherVisitDirectlyAsync(workOrderId, anaId, NzTime.At(Monday, 13));
+        // The office books Ana for 13:00.
+        var secondVisit = await BookAnotherVisitAsync(workOrderId, anaId, NzTime.At(Monday, 13));
         await AdvanceToAsync(NzTime.At(Monday, 13));
 
         var anasView = await OkJsonAsync(await PostAsync(ana, $"/api/me/appointments/{secondVisit}/start"));

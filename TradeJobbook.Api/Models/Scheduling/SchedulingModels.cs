@@ -93,6 +93,11 @@ public sealed record WorkingHoursBlockResponse(string DayOfWeek, TimeOnly StartT
 /// <summary>Time off overlapping the week. The reason is shown on the technician's profile, not the calendar.</summary>
 public sealed record TimeOffPeriodResponse(Guid Id, DateTime StartUtc, DateTime EndUtc);
 
+/// <summary>
+/// An appointment on the weekly calendar. AppointmentStatus is Scheduled or Completed (cancelled ones aren't shown);
+/// Outcome is set once completed (JobCompleted or NeedsAnotherVisit); WorkOrderStatus shows where the job now stands,
+/// for example InProgress.
+/// </summary>
 public sealed record CalendarAppointmentResponse(
     Guid AppointmentId,
     Guid WorkOrderId,
@@ -103,7 +108,10 @@ public sealed record CalendarAppointmentResponse(
     string CustomerName,
     string PropertyAddress,
     DateTime StartUtc,
-    DateTime EndUtc)
+    DateTime EndUtc,
+    string AppointmentStatus,
+    string? Outcome,
+    string WorkOrderStatus)
 {
     public static CalendarAppointmentResponse From(CalendarAppointment appointment) => new(
         appointment.AppointmentId,
@@ -115,7 +123,10 @@ public sealed record CalendarAppointmentResponse(
         appointment.CustomerName,
         appointment.PropertyAddress,
         appointment.StartUtc,
-        appointment.EndUtc);
+        appointment.EndUtc,
+        appointment.AppointmentStatus.ToString(),
+        appointment.Outcome?.ToString(),
+        appointment.WorkOrderStatus.ToString());
 }
 
 /// <summary>

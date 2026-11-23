@@ -252,7 +252,7 @@ public sealed class JobPhotoApiTests : TechnicianJobApiTestBase
         var zoesPhoto = Photos(await OkJsonAsync(await UploadAsync(zoe, firstVisit, "Before", Jpeg("before.jpg"))))[0].GetProperty("id").GetGuid();
         await OkJsonAsync(await PostAsync(zoe, $"/api/me/appointments/{firstVisit}/needs-another-visit", new { reason = "Part on order" }));
 
-        var secondVisit = await BookAnotherVisitDirectlyAsync(workOrderId, anaId, NzTime.At(Monday, 13));
+        var secondVisit = await BookAnotherVisitAsync(workOrderId, anaId, NzTime.At(Monday, 13));
         await AdvanceToAsync(NzTime.At(Monday, 13));
         var anasView = await OkJsonAsync(await PostAsync(ana, $"/api/me/appointments/{secondVisit}/start"));
 

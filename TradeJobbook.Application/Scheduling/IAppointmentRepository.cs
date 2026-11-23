@@ -7,13 +7,16 @@ public sealed record AppointmentOwnership(Guid WorkOrderId, Guid TechnicianId, A
 
 public interface IAppointmentRepository
 {
-    /// <summary>The technician's scheduled appointments that have not yet ended (including one in progress).</summary>
+    /// <summary>
+    /// The technician's unfinished scheduled appointments: those that haven't ended, plus any whose job is in progress
+    /// even after the booked end.
+    /// </summary>
     Task<IReadOnlyList<BookedAppointment>> ListUnfinishedForTechnicianAsync(Guid technicianId, DateTime utcNow, CancellationToken ct);
 
     /// <summary>All scheduled appointments, for any technician, that overlap the given period.</summary>
     Task<IReadOnlyList<BookedAppointment>> ListScheduledOverlappingAsync(DateTime fromUtc, DateTime toUtc, CancellationToken ct);
 
-    /// <summary>Scheduled appointments overlapping the period, with the job details shown on the weekly calendar.</summary>
+    /// <summary>Scheduled and completed appointments overlapping the period, with the job details shown on the weekly calendar.</summary>
     Task<IReadOnlyList<CalendarAppointment>> ListCalendarAsync(DateTime fromUtc, DateTime toUtc, CancellationToken ct);
 
     /// <summary>

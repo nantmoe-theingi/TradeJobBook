@@ -138,7 +138,7 @@ public sealed class WorkOrderService
 
         if (workOrder.Status != WorkOrderStatus.Draft)
         {
-            throw new ConflictException("This work order is scheduled. Cancel the appointment first, then edit and reschedule.");
+            throw new ConflictException(WorkOrderStatusMessages.CantEdit(workOrder.Status));
         }
 
         var (tradeType, serviceCategory) = await GetTradeAndCategoryAsync(command.TradeTypeId, command.ServiceCategoryId, ct);

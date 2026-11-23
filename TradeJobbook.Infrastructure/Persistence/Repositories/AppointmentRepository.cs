@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using TradeJobbook.Application.Common;
 using TradeJobbook.Application.Scheduling;
 using TradeJobbook.Domain.Scheduling;
+using TradeJobbook.Domain.WorkOrders;
 
 namespace TradeJobbook.Infrastructure.Persistence.Repositories;
 
@@ -16,7 +17,12 @@ internal sealed class AppointmentRepository : IAppointmentRepository
 
     public async Task<IReadOnlyList<BookedAppointment>> ListUnfinishedForTechnicianAsync(
         Guid technicianId, DateTime utcNow, CancellationToken ct) =>
-        await Booked(a => a.TechnicianId == technicianId && a.EndUtc > utcNow).ToListAsync(ct);
+        // A job in progress keeps its appointment Scheduled until it is completed or needs another visit, so it still
+        // counts after its booked end.
+        await Booked(a => a.TechnicianId == technicianId
+                && (a.EndUtc > utcNow
+                    || _dbContext.WorkOrders.Any(w => w.Id == a.WorkOrderId && w.Status == WorkOrderStatus.InProgress)))
+            .ToListAsync(ct);
 
     public async Task<IReadOnlyList<BookedAppointment>> ListScheduledOverlappingAsync(
         DateTime fromUtc, DateTime toUtc, CancellationToken ct) =>
@@ -30,7 +36,7 @@ internal sealed class AppointmentRepository : IAppointmentRepository
                 join category in _dbContext.ServiceCategories on workOrder.ServiceCategoryId equals category.Id
                 join customer in _dbContext.Customers on workOrder.CustomerId equals customer.Id
                 join property in _dbContext.Properties on workOrder.PropertyId equals property.Id
-                where appointment.Status == AppointmentStatus.Scheduled
+                where (appointment.Status == AppointmentStatus.Scheduled || appointment.Status == AppointmentStatus.Completed)
                     && appointment.StartUtc < toUtc && fromUtc < appointment.EndUtc
                 orderby appointment.StartUtc
                 select new
@@ -50,7 +56,10 @@ internal sealed class AppointmentRepository : IAppointmentRepository
                     property.City,
                     property.Postcode,
                     appointment.StartUtc,
-                    appointment.EndUtc
+                    appointment.EndUtc,
+                    appointment.Status,
+                    appointment.Outcome,
+                    WorkOrderStatus = workOrder.Status
                 })
             .ToListAsync(ct);
 
@@ -59,7 +68,7 @@ internal sealed class AppointmentRepository : IAppointmentRepository
                 r.Id, r.TechnicianId, r.WorkOrderId, r.ReferenceNumber, r.Title, r.Priority, r.CategoryName,
                 DisplayFormat.CustomerName(r.FirstName, r.LastName, r.CompanyName),
                 DisplayFormat.Address(r.StreetAddress, r.Suburb, r.City, r.Postcode),
-                r.StartUtc, r.EndUtc))
+                r.StartUtc, r.EndUtc, r.Status, r.Outcome, r.WorkOrderStatus))
             .ToList();
     }
 
