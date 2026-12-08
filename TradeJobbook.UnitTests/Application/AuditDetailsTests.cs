@@ -1,5 +1,6 @@
 using System.Text.Json;
 using TradeJobbook.Application.Audit;
+using TradeJobbook.Domain.Common;
 using TradeJobbook.Domain.Scheduling;
 using TradeJobbook.Domain.ServiceRequests;
 using TradeJobbook.Domain.Technicians;
@@ -107,5 +108,42 @@ public class AuditDetailsTests
 
         Assert.Equal($$"""{"attachmentId":"{{photo.Id}}","fields":["Caption"]}""", changed);
         Assert.Equal($$"""{"attachmentId":"{{photo.Id}}","contentType":"image/jpeg","fileSizeBytes":1234}""", deleted);
+    }
+
+    [Fact]
+    public void CostRate_RecordsTheRateAndItsEffectiveDate()
+    {
+        var technician = Technician.Create(Guid.NewGuid(), null, TestData.UtcNow);
+        var rate = technician.AddCostRate(45.50m, new DateOnly(2026, 12, 1), TestData.AdminUserId, TestData.UtcNow);
+
+        Assert.Equal($$"""{"costRateId":"{{rate.Id}}","hourlyRate":45.50,"effectiveFrom":"2026-12-01"}""", AuditDetails.CostRate(rate));
+    }
+
+    [Fact]
+    public void CustomerChargeSet_RecordsTheChargeBeforeAndAfter()
+    {
+        Assert.Equal("""{"before":null,"after":250.00}""", AuditDetails.CustomerChargeSet(new AmountChange(null, 250.00m)));
+        Assert.Equal("""{"before":250.00,"after":0}""", AuditDetails.CustomerChargeSet(new AmountChange(250.00m, 0m)));
+    }
+
+    [Fact]
+    public void MaterialUnitCostSet_RecordsTheLineAndItsUnitCostBeforeAndAfter()
+    {
+        var materialUsageId = Guid.NewGuid();
+
+        Assert.Equal(
+            $$"""{"materialUsageId":"{{materialUsageId}}","before":12.50,"after":13.75}""",
+            AuditDetails.MaterialUnitCostSet(materialUsageId, new AmountChange(12.50m, 13.75m)));
+    }
+
+    [Fact]
+    public void JobCostChanged_RecordsTheFieldsAndTheTypeAndAmountBeforeAndAfter_ButNeverTheDescription()
+    {
+        var jobCostId = Guid.NewGuid();
+        var change = new JobCostChange(["Type", "Description", "Amount"], JobCostType.Travel, 35m, JobCostType.Other, 12.50m);
+
+        Assert.Equal(
+            $$$"""{"jobCostId":"{{{jobCostId}}}","fields":["Type","Description","Amount"],"before":{"type":"Travel","amount":35},"after":{"type":"Other","amount":12.50}}""",
+            AuditDetails.JobCostChanged(jobCostId, change));
     }
 }

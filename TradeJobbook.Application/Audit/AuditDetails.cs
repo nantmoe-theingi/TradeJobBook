@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using TradeJobbook.Application.Technicians;
+using TradeJobbook.Domain.Common;
 using TradeJobbook.Domain.Technicians;
 using TradeJobbook.Domain.WorkOrders;
 
@@ -60,6 +61,35 @@ public static class AuditDetails
         attachmentId = attachment.Id,
         contentType = attachment.ContentType,
         fileSizeBytes = attachment.FileSizeBytes
+    });
+
+    /// <summary>A technician cost rate that was added or removed: the hourly rate and the date it applies from.</summary>
+    public static string CostRate(TechnicianCostRate rate) => Serialize(new
+    {
+        costRateId = rate.Id,
+        hourlyRate = rate.HourlyRate,
+        effectiveFrom = rate.EffectiveFrom
+    });
+
+    /// <summary>The customer charge before (null if none was set) and after.</summary>
+    public static string CustomerChargeSet(AmountChange change) =>
+        Serialize(new { before = change.OldAmount, after = change.NewAmount });
+
+    /// <summary>A material line's unit cost before (null if none was set) and after. Descriptions aren't copied.</summary>
+    public static string MaterialUnitCostSet(Guid materialUsageId, AmountChange change) =>
+        Serialize(new { materialUsageId, before = change.OldAmount, after = change.NewAmount });
+
+    /// <summary>An added or deleted travel or other cost: its type and amount. The description is never copied.</summary>
+    public static string JobCostLine(JobCost cost) =>
+        Serialize(new { jobCostId = cost.Id, type = cost.Type.ToString(), amount = cost.Amount });
+
+    /// <summary>Which fields of a cost changed, with its type and amount before and after. The description is never copied.</summary>
+    public static string JobCostChanged(Guid jobCostId, JobCostChange change) => Serialize(new
+    {
+        jobCostId,
+        fields = change.ChangedFields,
+        before = new { type = change.OldType.ToString(), amount = change.OldAmount },
+        after = new { type = change.NewType.ToString(), amount = change.NewAmount }
     });
 
     /// <summary>The time range only. The reason is private and deliberately left out.</summary>

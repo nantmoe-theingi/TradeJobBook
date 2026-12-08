@@ -14,4 +14,7 @@ public static class AuthorizationPolicies
 
     /// <summary>A technician's own My jobs screen (Scenario 2): Technician role only.</summary>
     public const string TechnicianOnly = nameof(TechnicianOnly);
+
+    /// <summary>Technician cost rates and job profitability (Scenario 4): Business Owner only.</summary>
+    public const string OwnerOnly = nameof(OwnerOnly);
 }

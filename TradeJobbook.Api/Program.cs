@@ -3,6 +3,7 @@ using TradeJobbook.Api.Authentication;
 using TradeJobbook.Api.Commands;
 using TradeJobbook.Api.ErrorHandling;
 using TradeJobbook.Application.Accounts;
+using TradeJobbook.Application.Costing;
 using TradeJobbook.Application.Customers;
 using TradeJobbook.Application.Properties;
 using TradeJobbook.Application.Scheduling;
@@ -36,6 +37,8 @@ builder.Services.AddScoped<WorkOrderService>();
 builder.Services.AddScoped<SchedulingService>();
 builder.Services.AddScoped<MyJobsService>();
 builder.Services.AddScoped<JobWorkService>();
+builder.Services.AddScoped<CostRateService>();
+builder.Services.AddScoped<JobCostingService>();
 builder.Services.AddProblemDetails(options =>
 {
     // A trace ID lets a client-reported error be matched to the server logs without exposing internals.

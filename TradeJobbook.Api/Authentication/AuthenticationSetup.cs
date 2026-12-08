@@ -114,6 +114,8 @@ public static class AuthenticationSetup
                 policy => policy.RequireRole(Roles.BusinessOwner, Roles.Administrator));
 
             options.AddPolicy(AuthorizationPolicies.TechnicianOnly, policy => policy.RequireRole(Roles.Technician));
+
+            options.AddPolicy(AuthorizationPolicies.OwnerOnly, policy => policy.RequireRole(Roles.BusinessOwner));
         });
 
         services.AddAntiforgery(options =>

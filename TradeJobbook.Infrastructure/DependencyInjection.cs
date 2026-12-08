@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using TradeJobbook.Application.Accounts;
 using TradeJobbook.Application.Audit;
 using TradeJobbook.Application.Common;
+using TradeJobbook.Application.Costing;
 using TradeJobbook.Application.Customers;
 using TradeJobbook.Application.Properties;
 using TradeJobbook.Application.Scheduling;
@@ -58,6 +59,7 @@ public static class DependencyInjection
         services.AddScoped<IWorkOrderRepository, WorkOrderRepository>();
         services.AddScoped<IWorkOrderNumberGenerator, WorkOrderNumberGenerator>();
         services.AddScoped<IAppointmentRepository, AppointmentRepository>();
+        services.AddScoped<ICostingRepository, CostingRepository>();
 
         // The storage path is checked when file storage is first used, not at startup, so tools such as
         // EF Core migrations still run in environments without a storage path configured.
