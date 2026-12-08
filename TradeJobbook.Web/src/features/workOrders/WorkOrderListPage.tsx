@@ -50,10 +50,10 @@ export function WorkOrderListPage({ status }: { status: WorkOrderStatus | null }
                 <tbody>
                   {workOrders.map((workOrder) => (
                     <tr key={workOrder.id}>
-                      <td>
+                      <td className="cell-nowrap">
                         <Link route={{ page: 'workOrder', id: workOrder.id }}>{workOrder.referenceNumber}</Link>
                       </td>
-                      <td>{formatNzDate(workOrder.createdAtUtc)}</td>
+                      <td className="cell-nowrap">{formatNzDate(workOrder.createdAtUtc)}</td>
                       <td>
                         <span className="cell-main">{workOrder.title}</span>
                         <span className="cell-detail">
@@ -65,7 +65,7 @@ export function WorkOrderListPage({ status }: { status: WorkOrderStatus | null }
                         <span className="cell-detail">{workOrder.propertyAddress}</span>
                       </td>
                       <td>{workOrder.technicianName ?? '—'}</td>
-                      <td>
+                      <td className="cell-nowrap">
                         {workOrder.appointmentStartUtc && workOrder.appointmentEndUtc ? (
                           <>
                             <span className="cell-main">{formatNzDate(workOrder.appointmentStartUtc)}</span>

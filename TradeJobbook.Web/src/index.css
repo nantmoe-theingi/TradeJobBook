@@ -632,6 +632,11 @@ a {
   font-size: 0.9rem;
 }
 
+/* Short values that read badly when split, such as references, dates and times. */
+.cell-nowrap {
+  white-space: nowrap;
+}
+
 /* Detail pages */
 .detail-grid {
   display: grid;

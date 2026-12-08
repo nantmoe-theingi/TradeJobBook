@@ -25,3 +25,6 @@ npm-debug.log*
 
 # macOS
 .DS_Store
+
+# Local UI testing screenshots (may show temporary passwords)
+UI screenshots/
