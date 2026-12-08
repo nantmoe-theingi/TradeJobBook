@@ -98,7 +98,7 @@ Then apply the migrations:
 dotnet ef database update --project TradeJobbook.Infrastructure --startup-project TradeJobbook.Api
 ```
 
-This creates the tables, the service request and work order number sequences, the starting data (the Plumbing and Electrical trade types and their service categories), the tables for user accounts with the three roles (Business Owner, Administrator, and Technician), and the tables for work orders, technicians, appointments, and audit records. It ends with `Done.`
+This creates the tables, the service request and work order number sequences, the starting data (the Plumbing and Electrical trade types and their service categories), the tables for user accounts with the three roles (Business Owner, Administrator, and Technician), the tables for work orders, technicians, appointments, and audit records, and the tables for the work technicians record on a job (labour, materials, notes, and photos). It ends with `Done.`
 
 Run this command again whenever new migrations are added to the project. It only applies migrations your database doesn't have yet, and keeps your existing data. To see which migrations are applied, run `dotnet ef migrations list --project TradeJobbook.Infrastructure --startup-project TradeJobbook.Api` (any not yet applied are marked `(Pending)`).
 
@@ -144,7 +144,7 @@ Swagger lists every endpoint and lets you try them out. Every endpoint except si
 
 > A log line saying `Failed to determine the https port for redirect` is expected with the `http` profile and can be ignored.
 
-Uploaded photos are saved in a `local-storage/` folder in the repository root, which is ignored by Git.
+Uploaded photos (on service requests and on jobs) are saved in a `local-storage/` folder in the repository root, which is ignored by Git.
 
 To stop the API, press **Ctrl+C** in the terminal where it is running.
 
@@ -160,7 +160,7 @@ This stops the container but **keeps your data**. Start it again with `docker co
 
 ## Running the frontend
 
-The frontend in `TradeJobbook.Web` has the office screens for Business Owners and Administrators (recording and reviewing service requests, work orders, scheduling, technicians, and the weekly calendar) and the **My jobs** screen for technicians. See [Using TradeJobbook](#using-tradejobbook) for what each screen does.
+The frontend in `TradeJobbook.Web` has the office screens for Business Owners and Administrators (recording and reviewing service requests, work orders, scheduling, technicians, and the weekly calendar) and the **My jobs** screens where technicians start, record, and complete their jobs. See [Using TradeJobbook](#using-tradejobbook) for what each screen does.
 
 **First time only** — install the frontend's packages:
 
@@ -214,16 +214,37 @@ To stop, press **Ctrl+C** in each terminal.
 2. **Requests** — the inbox, newest first, filtered by status. Open a request to see its details and photos, then **Mark as reviewed** (with an optional note).
 3. **Convert to work order** — on a reviewed request. Correct the trade, category, priority, title, or description if needed and set the estimated duration (60 minutes by default). This creates a `Draft` work order such as `WO-000001`. Corrections are saved on the work order only: the original request is never changed.
 4. **Technicians** — **Add technician** creates their sign-in account with Monday–Friday 8:00 am – 5:00 pm working hours and shows a **temporary password once**. Give it to the technician; they must choose their own password when they first sign in. On their profile, set their **skills** (the service categories they're qualified for), working hours, and time off. **Issue new temporary password** helps a technician who forgot their password or is locked out. **Deactivate** stops them signing in and being booked.
-5. **Work orders** — open a `Draft` work order to edit it or **Schedule** it: choose a date, start time, and duration, **Check availability**, and book an available technician. The work order becomes `Scheduled`. A scheduled work order can be rescheduled or reassigned, or its appointment cancelled (with a reason), which returns it to `Draft` so it can be edited and scheduled again.
-6. **Schedule** — the weekly calendar: technicians as rows, Monday to Sunday as columns, showing working hours, time off, and appointments. Click an appointment to open its work order.
+5. **Work orders** — the list shows each work order's technician and appointment, filtered by status. Open a `Draft` work order to edit it or **Schedule** it: choose a date, start time, and duration, **Check availability**, and book an available technician. The work order becomes `Scheduled`. A scheduled work order can be rescheduled or reassigned, or its appointment cancelled (with a reason), which returns it to `Draft` so it can be edited and scheduled again. Once the technician has started the job it can't be rescheduled or cancelled from the office; the technician marks **Needs another visit** instead, and the work order becomes `On hold` with their reason. Open an `On hold` work order and click **Schedule another visit** (any qualified technician). The **Visits** section lists each finished visit and its outcome, and **Work done** shows who started and completed the job, the completion summary, labour with total hours, materials, notes, and photos.
+6. **Schedule** — the weekly calendar: technicians as rows, Monday to Sunday as columns, showing working hours, time off, and appointments. In-progress, completed, and needs-another-visit appointments each have their own style. Click an appointment to open its work order.
 
-**Technicians** see **My jobs**: their own appointments for the next two weeks, grouped by day. Opening a job shows the time, address and access notes, the customer's name with a button to call them, and what the job is. My jobs is read-only; recording the work done comes in Scenario 3.
+**Technicians** see **My jobs**: their own visits for the next two weeks, grouped by day, with each job's status or outcome. It's designed for a phone. Opening a job shows the time, address and access notes, the customer's name with a button to call them, and what the job is. Then:
+
+1. **Start job** appears at the appointment's start time (not before). The work order becomes `In progress`.
+2. While it's in progress, record the work: **labour** (start and end time, optional note), **materials** (description, quantity, and unit), **notes**, and **photos** (taken with the phone's camera or chosen from the gallery, up to 10 at a time and 20 per job, each with an optional caption such as "Before" or "After"). Technicians can change or delete their own labour, materials, and photos. Notes can't be changed; add a new note to correct one.
+3. **Complete job** asks for a summary of what was done and needs at least one labour entry. If this visit has no labour yet, it suggests an entry from the appointment's start to now, which the technician can add or adjust. The work order becomes `Completed`.
+4. **Needs another visit** (for example no access, or a part on order) asks for a reason and ends the visit. It can be used once the appointment has started, whether or not the job was started. The work order becomes `On hold` until the office books another visit, possibly with another technician, who sees everything recorded so far.
+
+A finished visit stays in My jobs, read-only, with its outcome. **Completed work orders are read-only for everyone**; reopening or correcting them is planned for later.
+
+**Work order statuses**
+
+| Status | Meaning | Next |
+|---|---|---|
+| `Draft` | Not booked yet; can be edited | Scheduled (office books a visit) |
+| `Scheduled` | A visit is booked | In progress (technician starts) or On hold (needs another visit); cancelling returns to Draft for a first visit, On hold for a later one |
+| `In progress` | The technician is working on it | Completed or On hold |
+| `On hold` | Needs another visit | Scheduled (office books another visit) |
+| `Completed` | Finished; read-only | — |
+
+Every status change is kept in the work order's **History** with who and when.
 
 **Scheduling rules.** A technician can be booked only if they are active, qualified for the work order's category, working for the whole appointment, not on time off, and not already booked then. Appointments are 15 minutes to 10 hours long, in 15-minute steps, start on a 15-minute boundary, and finish on the same day. Back-to-back appointments are allowed. If two people book the same technician at the same moment, only one booking succeeds. A technician's skills, working hours, time off, or active status can't be changed in a way that breaks their booked appointments; the screen lists those appointments so they can be reassigned first.
 
 All times are shown in New Zealand time, including across daylight saving changes.
 
-**Audit trail.** Adding a technician, issuing temporary passwords, password changes, changes to technicians' details, skills, working hours, time off, and active status, and work order edits are recorded with who did it and when. Passwords and the free-text time-off reason are never recorded. There is no screen for the audit trail yet.
+**Audit trail.** Adding a technician, issuing temporary passwords, password changes, changes to technicians' details, skills, working hours, time off, and active status, work order edits, and changes or deletions of labour, materials, and photo captions are recorded with who did it and when. Passwords, the free-text time-off reason, note text, captions, and photos are never copied into the audit trail. There is no screen for the audit trail yet.
+
+**Known issue.** On a medium-width desktop window, the **Sign out** button in the office menu wraps onto a second line. Everything still works; widen the window or zoom out slightly if it bothers you.
 
 ## Signing in and security
 
@@ -238,7 +259,7 @@ TradeJobbook uses **ASP.NET Core Identity with a secure session cookie** for the
 | `POST /api/auth/change-password` | `401` | ✅ | ✅ |
 | `GET /api/trade-types` and its service categories | `401` | ✅ | ✅ |
 | Customers, properties, service requests (record, review, convert), work orders, scheduling, `/api/schedule/week`, and `/api/technicians` | `401` | `403` | ✅ |
-| `/api/me/appointments` (My jobs: the technician's own appointments only) | `401` | ✅ | `403` |
+| `/api/me/appointments` (My jobs: the technician's own appointments only, including starting and completing jobs and recording labour, materials, notes, and photos) | `401` | ✅ | `403` |
 
 Every other endpoint, including any added later, requires a signed-in user unless it is explicitly marked as public.
 
@@ -273,7 +294,7 @@ There are two xUnit test projects:
 | Project | What it tests | Needs |
 |---|---|---|
 | `TradeJobbook.UnitTests` | Business rules (Domain) and use cases (Application) | Nothing — no database or Docker |
-| `TradeJobbook.IntegrationTests` | Database access, migrations and seed data, file storage, the API endpoints, sign-in and sessions, permissions, temporary passwords, scheduling and double-booking protection, and the `create-owner` command | **Docker Desktop running** |
+| `TradeJobbook.IntegrationTests` | Database access, migrations and seed data, file storage, the API endpoints, sign-in and sessions, permissions, temporary passwords, scheduling and double-booking protection, starting and completing jobs (including job records, photos, and who may change them), and the `create-owner` command | **Docker Desktop running** |
 
 The integration tests start their own temporary PostgreSQL container (using [Testcontainers](https://dotnet.testcontainers.org/)) and remove it when they finish. They never use your development database from step 2, and they do not need the `.env` file or the user secrets from step 3.
 
@@ -286,11 +307,11 @@ dotnet test
 A successful run ends with one line per project, like:
 
 ```
-Passed!  - Failed:     0, Passed:   237, Skipped:     0, Total:   237, ... - TradeJobbook.UnitTests.dll (net10.0)
-Passed!  - Failed:     0, Passed:   290, Skipped:     0, Total:   290, ... - TradeJobbook.IntegrationTests.dll (net10.0)
+Passed!  - Failed:     0, Passed:   290, Skipped:     0, Total:   290, ... - TradeJobbook.UnitTests.dll (net10.0)
+Passed!  - Failed:     0, Passed:   345, Skipped:     0, Total:   345, ... - TradeJobbook.IntegrationTests.dll (net10.0)
 ```
 
-The integration tests take about 3–5 minutes. The very first run takes longer while Docker downloads the images it needs.
+The integration tests take about 4–8 minutes. The very first run takes longer while Docker downloads the images it needs.
 
 To run only the unit tests (no Docker needed):
 
@@ -302,14 +323,14 @@ If any test fails, the output names the test and shows what was expected and wha
 
 ### Frontend tests
 
-The frontend has its own Vitest tests for its logic (API error handling, antiforgery tokens and sign-in, New Zealand dates and times including daylight saving, photo checks, building the service request, page addresses, which screens each role sees, the weekly calendar layout, the actions each work order status allows, conflict messages, technicians' skills and working hours, and My jobs). `dotnet test` does not run them; run them from the frontend folder — no API, database, or Docker needed:
+The frontend has its own Vitest tests for its logic (API error handling, antiforgery tokens and sign-in, New Zealand dates and times including daylight saving, photo checks, building the service request, page addresses, which screens each role sees, the weekly calendar layout, the actions each work order status allows, conflict messages, technicians' skills and working hours, My jobs, and which job actions a technician has and the suggested labour entry). `dotnet test` does not run them; run them from the frontend folder — no API, database, or Docker needed:
 
 ```bash
 cd TradeJobbook.Web
 npm test
 ```
 
-A successful run ends with a summary like `Test Files  14 passed (14)` and `Tests  135 passed (135)`.
+A successful run ends with a summary like `Test Files  15 passed (15)` and `Tests  151 passed (151)`.
 
 ### Continuous integration
 

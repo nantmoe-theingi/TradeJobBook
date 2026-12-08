@@ -20,7 +20,7 @@ Five scenarios from the Business Scenario & UI Blueprint drive the requirements.
 |---|---|---|---|
 | 1 | Record a customer's service request | The request is saved with a unique reference and status `New` | Complete (detailed in section 7) |
 | 2 | Assign a technician | A qualified, available technician is assigned with no overlapping appointments; the work order becomes `Scheduled` | Complete (detailed in section 7) |
-| 3 | Technician completes the job | Only the assigned technician records the work, materials, photos and labour time; the work order becomes `Completed` and its history is saved | Design approved, not yet built (detailed in section 7) |
+| 3 | Technician completes the job | Only the assigned technician records the work, materials, photos and labour time; the work order becomes `Completed` and its history is saved | Complete (detailed in section 7) |
 | 4 | Owner checks job profitability | The Business Owner can review revenue, costs and gross profit for completed jobs | Planned |
 | 5 | Repeat service for equipment | Service history is kept against the customer's property and equipment, so later visits can see earlier work | Planned |
 
@@ -28,7 +28,7 @@ Converting a reviewed request into a work order is part of the work order module
 
 Authentication is a cross-cutting capability rather than a scenario: each person signs in with an individual account, and access depends on their role (see section 2). Sign-in, sessions, role-based access, first-owner setup, Technician accounts created by Business Owners and Administrators (with server-generated temporary passwords that must be changed at first sign-in), and changing your own password are in place. Creating Administrator accounts, role changes, email password reset, and multi-factor authentication (MFA) are future work.
 
-Accountability is also cross-cutting: record who performed important actions and when, especially technician assignments, appointment changes, job status changes, and user or role changes. Scenario 2 records this in the `AuditEvents` table (technician accounts and profiles, password changes, work order edits), the work order status history, and who/when fields on service requests (review, conversion) and appointments (booking, cancellation). Later scenarios extend the same approach.
+Accountability is also cross-cutting: record who performed important actions and when, especially technician assignments, appointment changes, job status changes, and user or role changes. Scenario 2 records this in the `AuditEvents` table (technician accounts and profiles, password changes, work order edits), the work order status history, and who/when fields on service requests (review, conversion) and appointments (booking, cancellation). Scenario 3 adds who/when fields for starting and completing work orders, appointment outcomes and every work record, and audits changes and deletions of labour, materials and photo captions. Later scenarios extend the same approach.
 
 ## 2. Technology Stack
 
@@ -160,7 +160,7 @@ Audit:
 
 Roles and screens:
 - Business Owners and Administrators: request inbox and review, work orders, scheduling, technician management, and a simple weekly calendar (technicians as rows, days as columns). Drag-and-drop is deferred.
-- Technicians: a read-only, phone-friendly My jobs screen for their own appointments only, showing customer name, phone, property address and job details. Starting and completing jobs, notes, photos, labour and materials belong to Scenario 3.
+- Technicians: a read-only, phone-friendly My jobs screen for their own appointments only, showing customer name, phone, property address and job details. Starting and completing jobs, notes, photos, labour and materials were added in Scenario 3.
 - Trade-licence tracking is deferred.
 
 Decisions made while building (approved):
@@ -175,7 +175,7 @@ Decisions made while building (approved):
 
 ### Scenario 3: Technician completes the job
 
-Design approved; not yet built. Deliver in six steps, with approval after each: (1) domain and database; (2) start, needs another visit, complete, and the labour, materials and notes API with audit; (3) photos; (4) office additions (Work done, scheduling on-hold work orders, appointment outcomes, list columns and filters, calendar); (5) screens; (6) README and documentation. Tracked in GitHub issue #1; deferred items in #2–#6.
+Complete. Delivered in six approved steps: (1) domain and database; (2) start, needs another visit, complete, and the labour, materials and notes API with audit; (3) photos; (4) office additions (Work done, scheduling on-hold work orders, appointment outcomes, list columns and filters, calendar); (5) screens; (6) README and documentation. Tracked in GitHub issue #1; deferred items in #2–#6.
 
 Work order statuses (only these transitions; anything else is rejected with 409):
 - `Draft` → `Scheduled`: an Owner or Administrator schedules the first visit (Scenario 2 rules).
@@ -218,6 +218,15 @@ Screens:
 - Technicians (phone first): after the appointment's start time, Start job and Needs another visit; while in progress, a work panel to add labour, materials, notes and photos (using the phone camera), and Complete job; read-only completed visits; the status or outcome of each job in My jobs.
 - Business Owners and Administrators: a Work done section on the work order page (labour with total hours, materials, notes, photos, the summary and appointment outcomes); Schedule another visit for `On hold` work orders; Technician and Appointment columns and the new status filters on the Work orders list; completed appointments shown in a completed style on the calendar. On-hold jobs appear in the Work orders list.
 
+Decisions made while building (approved):
+- Every technician action (start, needs another visit, complete, and adding, changing or deleting a record) returns the updated job, so the screen shows the result without reloading.
+- Office staff download job photos from the work order (`GET /api/work-orders/{id}/photos/{photoId}`); technicians from their appointment (`GET /api/me/appointments/{id}/photos/{photoId}`).
+- Up to 10 photos per upload. One optional caption applies to every photo in that upload; each caption can be changed afterwards.
+- Work records are listed oldest first (labour by start time), with the ID as a tie-breaker so photos from one upload keep a stable order.
+- The suggested labour entry runs from the appointment's booked start, not the moment Start job was tapped, to now (at most 12 hours). It is offered only when this visit has no labour yet.
+- JPEG and PNG photos show as thumbnails. HEIC photos show as a download link, because most browsers can't display them.
+- Known cosmetic issue: on medium-width desktop windows the office header's Sign out button wraps onto a second line (Scenario 2 header styling).
+
 Deferred (GitHub issues): offline use (#2), customer signatures (#3), materials catalogue (#4), invoicing (#5), and reopening or correcting completed jobs (#6).
 
 ## 8. Database Principles
@@ -239,6 +248,11 @@ Scenario 2 added:
 - Technician, TechnicianSkill, TechnicianWorkingHours and TechnicianTimeOff
 - Appointment (a `btree_gist` exclusion constraint prevents overlapping scheduled appointments per technician)
 - AuditEvent
+
+Scenario 3 added:
+
+- LabourEntry, MaterialUsage, JobNote and JobAttachment (tables `LabourEntries`, `MaterialUsages`, `JobNotes` and `JobAttachments`)
+- Started, completed and summary fields on WorkOrder, and completed and outcome fields on Appointment
 
 Use UUID primary keys for business entities unless there is a clear technical reason otherwise.
 
