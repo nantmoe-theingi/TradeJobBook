@@ -9,7 +9,8 @@ namespace TradeJobbook.Domain.WorkOrders;
 /// The job to be done, created from a reviewed service request. Starts as Draft; scheduling an appointment makes it
 /// Scheduled. The assigned technician starts it (InProgress), records labour, materials, notes and photos, and completes
 /// it, or marks it as needing another visit (OnHold) until the office schedules the next visit. Every status change is
-/// kept in <see cref="StatusHistory"/>. The original request is never changed, and a completed work order is final.
+/// kept in <see cref="StatusHistory"/>. The original request is never changed, and a completed work order's job and
+/// work records are final; only its costing (customer charge, material unit costs and other costs) can still be entered.
 /// </summary>
 /// <remarks>
 /// Which technician may act (the one on the current visit) is checked by the Application layer, which passes in the
@@ -23,12 +24,14 @@ public sealed class WorkOrder
     public const int CompletionSummaryMaxLength = 4000;
     public const int NeedsAnotherVisitReasonMaxLength = WorkOrderStatusChange.NoteMaxLength;
     public const int MaxAttachments = 20;
+    public const int MaxCosts = 50;
 
     private readonly List<WorkOrderStatusChange> _statusHistory = new();
     private readonly List<LabourEntry> _labourEntries = new();
     private readonly List<MaterialUsage> _materialUsages = new();
     private readonly List<JobNote> _notes = new();
     private readonly List<JobAttachment> _attachments = new();
+    private readonly List<JobCost> _costs = new();
 
     public Guid Id { get; private set; }
     public string ReferenceNumber { get; private set; } = null!;
@@ -60,6 +63,15 @@ public sealed class WorkOrder
     /// </summary>
     public int CompletedVisitCount { get; private set; }
 
+    /// <summary>
+    /// What the customer is charged, in NZD excluding GST (Scenario 4); null until the office enters it. Stands in for
+    /// invoicing until that is built.
+    /// </summary>
+    public decimal? CustomerCharge { get; private set; }
+
+    public Guid? CustomerChargeSetByUserId { get; private set; }
+    public DateTime? CustomerChargeSetAtUtc { get; private set; }
+
     public IReadOnlyCollection<WorkOrderStatusChange> StatusHistory => _statusHistory.AsReadOnly();
     public IReadOnlyCollection<LabourEntry> LabourEntries => _labourEntries.AsReadOnly();
     public IReadOnlyCollection<MaterialUsage> MaterialUsages => _materialUsages.AsReadOnly();
@@ -68,6 +80,9 @@ public sealed class WorkOrder
     public IReadOnlyCollection<JobNote> Notes => _notes.AsReadOnly();
 
     public IReadOnlyCollection<JobAttachment> Attachments => _attachments.AsReadOnly();
+
+    /// <summary>Travel and other costs entered by the office once the job is completed (Scenario 4).</summary>
+    public IReadOnlyCollection<JobCost> Costs => _costs.AsReadOnly();
 
     // Required by Entity Framework Core when loading from the database.
     private WorkOrder()
@@ -334,7 +349,81 @@ public sealed class WorkOrder
         return attachment;
     }
 
+    // ---- Costing (Scenario 4): entered by the office once the job is completed ---------------------------------
+    // Costing is a financial record kept alongside the work records. The work records stay read-only after completion;
+    // costing stays editable, and the Application layer audits every change.
+
+    /// <summary>Sets the customer charge. Returns the old and new charge (for the audit record); who and when change only if it changed.</summary>
+    public AmountChange SetCustomerCharge(decimal amount, Guid setByUserId, DateTime utcNow)
+    {
+        EnsureCosting();
+
+        var newCharge = Money.Amount(amount, "Customer charge");
+        var setBy = Guard.NotEmpty(setByUserId, "Set by");
+        var setAt = Guard.Utc(utcNow, nameof(utcNow));
+
+        var change = new AmountChange(CustomerCharge, newCharge);
+
+        if (change.HasChanged)
+        {
+            CustomerCharge = newCharge;
+            CustomerChargeSetByUserId = setBy;
+            CustomerChargeSetAtUtc = setAt;
+        }
+
+        return change;
+    }
+
+    /// <summary>Sets a material line's unit cost. Returns the old and new cost, or null if there is no such line.</summary>
+    public AmountChange? SetMaterialUnitCost(Guid materialUsageId, decimal unitCost, Guid setByUserId, DateTime utcNow)
+    {
+        EnsureCosting();
+        var usage = _materialUsages.SingleOrDefault(m => m.Id == materialUsageId);
+        return usage?.SetUnitCost(unitCost, setByUserId, utcNow);
+    }
+
+    /// <summary>Adds a travel or other cost. At most 50 per work order.</summary>
+    public JobCost AddCost(JobCostType type, string description, decimal amount, Guid addedByUserId, DateTime utcNow)
+    {
+        EnsureCosting();
+
+        if (_costs.Count >= MaxCosts)
+        {
+            throw new DomainException($"A work order can have at most {MaxCosts} cost lines.");
+        }
+
+        var cost = JobCost.Create(Id, type, description, amount, addedByUserId, utcNow);
+        _costs.Add(cost);
+        return cost;
+    }
+
+    /// <summary>Changes a travel or other cost. Returns what changed, or null if there is no such cost.</summary>
+    public JobCostChange? ChangeCost(
+        Guid costId, JobCostType type, string description, decimal amount, Guid changedByUserId, DateTime utcNow)
+    {
+        EnsureCosting();
+        var cost = _costs.SingleOrDefault(c => c.Id == costId);
+        return cost?.Change(type, description, amount, changedByUserId, utcNow);
+    }
+
+    /// <summary>Deletes a travel or other cost. Returns the deleted cost, or null if there is no such cost.</summary>
+    public JobCost? DeleteCost(Guid costId)
+    {
+        EnsureCosting();
+        var cost = _costs.SingleOrDefault(c => c.Id == costId);
+        if (cost is not null) _costs.Remove(cost);
+        return cost;
+    }
+
     // ---- Rules shared by the methods above ---------------------------------------------------------------------
+
+    private void EnsureCosting()
+    {
+        if (Status != WorkOrderStatus.Completed)
+        {
+            throw new DomainException("Charges and costs can only be entered once the job is completed.");
+        }
+    }
 
     private void EnsureStatus(string action, params WorkOrderStatus[] allowed)
     {

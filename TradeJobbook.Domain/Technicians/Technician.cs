@@ -1,3 +1,4 @@
+using System.Globalization;
 using TradeJobbook.Domain.Common;
 using TradeJobbook.Domain.Trades;
 
@@ -21,6 +22,7 @@ public sealed class Technician
     private readonly List<TechnicianSkill> _skills = new();
     private readonly List<TechnicianWorkingHours> _workingHours = new();
     private readonly List<TechnicianTimeOff> _timeOff = new();
+    private readonly List<TechnicianCostRate> _costRates = new();
 
     public Guid Id { get; private set; }
     public Guid UserId { get; private set; }
@@ -31,6 +33,9 @@ public sealed class Technician
     public IReadOnlyCollection<TechnicianSkill> Skills => _skills.AsReadOnly();
     public IReadOnlyCollection<TechnicianWorkingHours> WorkingHours => _workingHours.AsReadOnly();
     public IReadOnlyCollection<TechnicianTimeOff> TimeOff => _timeOff.AsReadOnly();
+
+    /// <summary>Hourly cost rates, each from a New Zealand date onwards (Scenario 4). Only loaded when needed.</summary>
+    public IReadOnlyCollection<TechnicianCostRate> CostRates => _costRates.AsReadOnly();
 
     // Required by Entity Framework Core when loading from the database.
     private Technician()
@@ -174,6 +179,43 @@ public sealed class Technician
 
         return timeOff;
     }
+
+    /// <summary>
+    /// Adds an hourly cost rate from a New Zealand date onwards. Earlier work keeps the rate that applied then. There
+    /// can be only one rate per date; to correct one, remove it and add the right rate.
+    /// </summary>
+    public TechnicianCostRate AddCostRate(decimal hourlyRate, DateOnly effectiveFrom, Guid setByUserId, DateTime utcNow)
+    {
+        if (_costRates.Any(r => r.EffectiveFrom == effectiveFrom))
+        {
+            throw new DomainException(
+                $"This technician already has a cost rate from {effectiveFrom.ToString("d MMM yyyy", CultureInfo.InvariantCulture)}. " +
+                "Remove it first to replace it.");
+        }
+
+        var costRate = TechnicianCostRate.Create(Id, hourlyRate, effectiveFrom, setByUserId, utcNow);
+
+        _costRates.Add(costRate);
+
+        return costRate;
+    }
+
+    /// <summary>Removes a mistaken cost rate. Returns the removed rate, or null if the technician has no such rate.</summary>
+    public TechnicianCostRate? RemoveCostRate(Guid costRateId)
+    {
+        var costRate = _costRates.SingleOrDefault(r => r.Id == costRateId);
+
+        if (costRate is not null)
+        {
+            _costRates.Remove(costRate);
+        }
+
+        return costRate;
+    }
+
+    /// <summary>The hourly cost rate that applies on a New Zealand date, or null if none applies yet.</summary>
+    public decimal? CostRateOn(DateOnly date) =>
+        _costRates.Where(r => r.EffectiveFrom <= date).MaxBy(r => r.EffectiveFrom)?.HourlyRate;
 
     public void Deactivate()
     {

@@ -1,5 +1,7 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using TradeJobbook.Domain.Common;
 using TradeJobbook.Domain.Customers;
 using TradeJobbook.Domain.Properties;
 using TradeJobbook.Domain.Scheduling;
@@ -36,6 +38,16 @@ internal sealed class WorkOrderConfiguration : IEntityTypeConfiguration<WorkOrde
                 "CK_WorkOrders_Completion",
                 $"(\"Status\" = '{nameof(WorkOrderStatus.Completed)}') = " +
                 "(\"CompletedAtUtc\" IS NOT NULL AND \"CompletedByUserId\" IS NOT NULL AND \"CompletionSummary\" IS NOT NULL)");
+
+            // A customer charge is within range, only on a completed work order, and always has who set it and when.
+            table.HasCheckConstraint(
+                "CK_WorkOrders_CustomerCharge",
+                "\"CustomerCharge\" IS NULL OR " +
+                $"(\"CustomerCharge\" >= 0 AND \"CustomerCharge\" <= {Money.MaxAmount.ToString(CultureInfo.InvariantCulture)}" +
+                $" AND \"Status\" = '{nameof(WorkOrderStatus.Completed)}')");
+            table.HasCheckConstraint(
+                "CK_WorkOrders_CustomerChargeSetBy",
+                "(\"CustomerCharge\" IS NULL) = (\"CustomerChargeSetByUserId\" IS NULL AND \"CustomerChargeSetAtUtc\" IS NULL)");
         });
 
         builder.HasKey(w => w.Id);
@@ -52,6 +64,7 @@ internal sealed class WorkOrderConfiguration : IEntityTypeConfiguration<WorkOrde
         builder.Property(w => w.CreatedAtUtc).IsRequired();
         builder.Property(w => w.CompletionSummary).HasMaxLength(WorkOrder.CompletionSummaryMaxLength);
         builder.Property(w => w.CompletedVisitCount).IsRequired();
+        builder.Property(w => w.CustomerCharge).HasPrecision(12, 2);
 
         builder.Property<uint>(RowVersion).IsRowVersion();
 
@@ -104,17 +117,24 @@ internal sealed class WorkOrderConfiguration : IEntityTypeConfiguration<WorkOrde
             .HasForeignKey(w => w.CompletedByUserId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.HasOne<ApplicationUser>()
+            .WithMany()
+            .HasForeignKey(w => w.CustomerChargeSetByUserId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         // Work records belong to the work order: removing one from its collection deletes the row. Work orders
         // themselves are never deleted, so nothing is lost after completion.
         builder.HasMany(w => w.LabourEntries).WithOne().HasForeignKey(e => e.WorkOrderId).IsRequired().OnDelete(DeleteBehavior.Cascade);
         builder.HasMany(w => w.MaterialUsages).WithOne().HasForeignKey(m => m.WorkOrderId).IsRequired().OnDelete(DeleteBehavior.Cascade);
         builder.HasMany(w => w.Notes).WithOne().HasForeignKey(n => n.WorkOrderId).IsRequired().OnDelete(DeleteBehavior.Cascade);
         builder.HasMany(w => w.Attachments).WithOne().HasForeignKey(a => a.WorkOrderId).IsRequired().OnDelete(DeleteBehavior.Cascade);
+        builder.HasMany(w => w.Costs).WithOne().HasForeignKey(c => c.WorkOrderId).IsRequired().OnDelete(DeleteBehavior.Cascade);
 
         builder.Navigation(w => w.LabourEntries).HasField("_labourEntries").UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.Navigation(w => w.MaterialUsages).HasField("_materialUsages").UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.Navigation(w => w.Notes).HasField("_notes").UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.Navigation(w => w.Attachments).HasField("_attachments").UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.Navigation(w => w.Costs).HasField("_costs").UsePropertyAccessMode(PropertyAccessMode.Field);
 
         // Status history is reached through the read-only StatusHistory property, backed by the _statusHistory field.
         builder.HasMany(w => w.StatusHistory)

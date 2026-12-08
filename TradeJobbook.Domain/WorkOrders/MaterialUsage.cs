@@ -3,9 +3,9 @@ using TradeJobbook.Domain.Common;
 namespace TradeJobbook.Domain.WorkOrders;
 
 /// <summary>
-/// A part or material used on a work order: what, how much, and the unit. Quantities only; prices and costs belong to
-/// Scenario 4. Recorded through <see cref="WorkOrder.AddMaterial"/>; only the person who recorded it may change or
-/// delete it.
+/// A part or material used on a work order: what, how much, and the unit. Recorded through
+/// <see cref="WorkOrder.AddMaterial"/>; only the person who recorded it may change or delete it. Once the job is
+/// completed, the office enters its <see cref="UnitCost"/> for job costing (Scenario 4); technicians never see it.
 /// </summary>
 public sealed class MaterialUsage
 {
@@ -27,6 +27,12 @@ public sealed class MaterialUsage
 
     public Guid CreatedByUserId { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
+
+    /// <summary>NZD per unit, excluding GST; null until the office enters it.</summary>
+    public decimal? UnitCost { get; private set; }
+
+    public Guid? UnitCostSetByUserId { get; private set; }
+    public DateTime? UnitCostSetAtUtc { get; private set; }
 
     // Required by Entity Framework Core when loading from the database.
     private MaterialUsage()
@@ -66,6 +72,25 @@ public sealed class MaterialUsage
         Description = newDescription;
         Quantity = newQuantity;
         Unit = newUnit;
+
+        return change;
+    }
+
+    /// <summary>Sets the unit cost. Returns the old and new cost (for the audit record); who and when change only if it changed.</summary>
+    internal AmountChange SetUnitCost(decimal unitCost, Guid setByUserId, DateTime utcNow)
+    {
+        var newUnitCost = Money.Amount(unitCost, "Unit cost");
+        var setBy = Guard.NotEmpty(setByUserId, "Set by");
+        var setAt = Guard.Utc(utcNow, nameof(utcNow));
+
+        var change = new AmountChange(UnitCost, newUnitCost);
+
+        if (change.HasChanged)
+        {
+            UnitCost = newUnitCost;
+            UnitCostSetByUserId = setBy;
+            UnitCostSetAtUtc = setAt;
+        }
 
         return change;
     }

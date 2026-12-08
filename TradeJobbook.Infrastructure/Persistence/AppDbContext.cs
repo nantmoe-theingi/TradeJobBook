@@ -38,6 +38,7 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRo
     public DbSet<MaterialUsage> MaterialUsages => Set<MaterialUsage>();
     public DbSet<JobNote> JobNotes => Set<JobNote>();
     public DbSet<JobAttachment> JobAttachments => Set<JobAttachment>();
+    public DbSet<JobCost> JobCosts => Set<JobCost>();
     public DbSet<Technician> Technicians => Set<Technician>();
     public DbSet<Appointment> Appointments => Set<Appointment>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();

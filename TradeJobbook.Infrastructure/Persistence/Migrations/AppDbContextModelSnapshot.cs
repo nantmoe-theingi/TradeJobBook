@@ -531,6 +531,40 @@ namespace TradeJobbook.Infrastructure.Persistence.Migrations
                     b.ToTable("Technicians", (string)null);
                 });
 
+            modelBuilder.Entity("TradeJobbook.Domain.Technicians.TechnicianCostRate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("EffectiveFrom")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("HourlyRate")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<Guid>("TechnicianId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("TechnicianId", "EffectiveFrom")
+                        .IsUnique();
+
+                    b.ToTable("TechnicianCostRates", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TechnicianCostRates_HourlyRate", "\"HourlyRate\" >= 0 AND \"HourlyRate\" <= 500.00");
+                        });
+                });
+
             modelBuilder.Entity("TradeJobbook.Domain.Technicians.TechnicianSkill", b =>
                 {
                     b.Property<Guid>("TechnicianId")
@@ -782,6 +816,56 @@ namespace TradeJobbook.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("TradeJobbook.Domain.WorkOrders.JobCost", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<DateTime?>("ChangedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ChangedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid>("WorkOrderId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChangedByUserId");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("WorkOrderId", "CreatedAtUtc");
+
+                    b.ToTable("JobCosts", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_JobCosts_Amount", "\"Amount\" >= 0 AND \"Amount\" <= 999999.99");
+
+                            t.HasCheckConstraint("CK_JobCosts_ChangedBy", "(\"ChangedByUserId\" IS NULL) = (\"ChangedAtUtc\" IS NULL)");
+                        });
+                });
+
             modelBuilder.Entity("TradeJobbook.Domain.WorkOrders.JobNote", b =>
                 {
                     b.Property<Guid>("Id")
@@ -891,6 +975,16 @@ namespace TradeJobbook.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<decimal?>("UnitCost")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<DateTime?>("UnitCostSetAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UnitCostSetByUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("WorkOrderId")
                         .HasColumnType("uuid");
 
@@ -900,11 +994,17 @@ namespace TradeJobbook.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CreatedByUserId");
 
+                    b.HasIndex("UnitCostSetByUserId");
+
                     b.HasIndex("WorkOrderId");
 
                     b.ToTable("MaterialUsages", null, t =>
                         {
                             t.HasCheckConstraint("CK_MaterialUsages_QuantityPositive", "\"Quantity\" > 0");
+
+                            t.HasCheckConstraint("CK_MaterialUsages_UnitCost", "\"UnitCost\" IS NULL OR (\"UnitCost\" >= 0 AND \"UnitCost\" <= 999999.99)");
+
+                            t.HasCheckConstraint("CK_MaterialUsages_UnitCostSetBy", "(\"UnitCost\" IS NULL) = (\"UnitCostSetByUserId\" IS NULL AND \"UnitCostSetAtUtc\" IS NULL)");
                         });
                 });
 
@@ -930,6 +1030,16 @@ namespace TradeJobbook.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("CustomerCharge")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<DateTime?>("CustomerChargeSetAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CustomerChargeSetByUserId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("CustomerId")
@@ -993,6 +1103,8 @@ namespace TradeJobbook.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CreatedByUserId");
 
+                    b.HasIndex("CustomerChargeSetByUserId");
+
                     b.HasIndex("CustomerId");
 
                     b.HasIndex("PropertyId");
@@ -1016,6 +1128,10 @@ namespace TradeJobbook.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_WorkOrders_CompletedVisitCount", "\"CompletedVisitCount\" >= 0");
 
                             t.HasCheckConstraint("CK_WorkOrders_Completion", "(\"Status\" = 'Completed') = (\"CompletedAtUtc\" IS NOT NULL AND \"CompletedByUserId\" IS NOT NULL AND \"CompletionSummary\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_WorkOrders_CustomerCharge", "\"CustomerCharge\" IS NULL OR (\"CustomerCharge\" >= 0 AND \"CustomerCharge\" <= 999999.99 AND \"Status\" = 'Completed')");
+
+                            t.HasCheckConstraint("CK_WorkOrders_CustomerChargeSetBy", "(\"CustomerCharge\" IS NULL) = (\"CustomerChargeSetByUserId\" IS NULL AND \"CustomerChargeSetAtUtc\" IS NULL)");
 
                             t.HasCheckConstraint("CK_WorkOrders_EstimatedDuration", "\"EstimatedDurationMinutes\" BETWEEN 15 AND 600 AND \"EstimatedDurationMinutes\" % 15 = 0");
                         });
@@ -1285,6 +1401,21 @@ namespace TradeJobbook.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("TradeJobbook.Domain.Technicians.TechnicianCostRate", b =>
+                {
+                    b.HasOne("TradeJobbook.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TradeJobbook.Domain.Technicians.Technician", null)
+                        .WithMany("CostRates")
+                        .HasForeignKey("TechnicianId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("TradeJobbook.Domain.Technicians.TechnicianSkill", b =>
                 {
                     b.HasOne("TradeJobbook.Domain.Trades.ServiceCategory", null)
@@ -1343,6 +1474,26 @@ namespace TradeJobbook.Infrastructure.Persistence.Migrations
 
                     b.HasOne("TradeJobbook.Domain.WorkOrders.WorkOrder", null)
                         .WithMany("Attachments")
+                        .HasForeignKey("WorkOrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TradeJobbook.Domain.WorkOrders.JobCost", b =>
+                {
+                    b.HasOne("TradeJobbook.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ChangedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("TradeJobbook.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TradeJobbook.Domain.WorkOrders.WorkOrder", null)
+                        .WithMany("Costs")
                         .HasForeignKey("WorkOrderId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -1410,6 +1561,11 @@ namespace TradeJobbook.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("TradeJobbook.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UnitCostSetByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("TradeJobbook.Domain.WorkOrders.WorkOrder", null)
                         .WithMany("MaterialUsages")
                         .HasForeignKey("WorkOrderId")
@@ -1429,6 +1585,11 @@ namespace TradeJobbook.Infrastructure.Persistence.Migrations
                         .HasForeignKey("CreatedByUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("TradeJobbook.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerChargeSetByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("TradeJobbook.Domain.Customers.Customer", null)
                         .WithMany()
@@ -1488,6 +1649,8 @@ namespace TradeJobbook.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("TradeJobbook.Domain.Technicians.Technician", b =>
                 {
+                    b.Navigation("CostRates");
+
                     b.Navigation("Skills");
 
                     b.Navigation("TimeOff");
@@ -1498,6 +1661,8 @@ namespace TradeJobbook.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("TradeJobbook.Domain.WorkOrders.WorkOrder", b =>
                 {
                     b.Navigation("Attachments");
+
+                    b.Navigation("Costs");
 
                     b.Navigation("LabourEntries");
 

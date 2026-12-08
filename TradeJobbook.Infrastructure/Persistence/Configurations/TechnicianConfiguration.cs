@@ -1,5 +1,7 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using TradeJobbook.Domain.Common;
 using TradeJobbook.Domain.Technicians;
 using TradeJobbook.Domain.Trades;
 using TradeJobbook.Infrastructure.Identity;
@@ -30,10 +32,35 @@ internal sealed class TechnicianConfiguration : IEntityTypeConfiguration<Technic
         builder.HasMany(t => t.Skills).WithOne().HasForeignKey(s => s.TechnicianId).IsRequired().OnDelete(DeleteBehavior.Cascade);
         builder.HasMany(t => t.WorkingHours).WithOne().HasForeignKey(h => h.TechnicianId).IsRequired().OnDelete(DeleteBehavior.Cascade);
         builder.HasMany(t => t.TimeOff).WithOne().HasForeignKey(o => o.TechnicianId).IsRequired().OnDelete(DeleteBehavior.Cascade);
+        builder.HasMany(t => t.CostRates).WithOne().HasForeignKey(r => r.TechnicianId).IsRequired().OnDelete(DeleteBehavior.Cascade);
 
         builder.Navigation(t => t.Skills).HasField("_skills").UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.Navigation(t => t.WorkingHours).HasField("_workingHours").UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.Navigation(t => t.TimeOff).HasField("_timeOff").UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.Navigation(t => t.CostRates).HasField("_costRates").UsePropertyAccessMode(PropertyAccessMode.Field);
+    }
+}
+
+internal sealed class TechnicianCostRateConfiguration : IEntityTypeConfiguration<TechnicianCostRate>
+{
+    public void Configure(EntityTypeBuilder<TechnicianCostRate> builder)
+    {
+        builder.ToTable("TechnicianCostRates", table =>
+            table.HasCheckConstraint(
+                "CK_TechnicianCostRates_HourlyRate",
+                $"\"HourlyRate\" >= 0 AND \"HourlyRate\" <= {Money.MaxHourlyRate.ToString(CultureInfo.InvariantCulture)}"));
+
+        builder.HasKey(r => r.Id);
+        builder.Property(r => r.Id).ValueGeneratedNever();
+
+        builder.Property(r => r.HourlyRate).IsRequired().HasPrecision(12, 2);
+        builder.Property(r => r.EffectiveFrom).IsRequired();
+        builder.Property(r => r.CreatedAtUtc).IsRequired();
+
+        // One rate per technician per date. This index also serves the foreign key and finding the rate for a date.
+        builder.HasIndex(r => new { r.TechnicianId, r.EffectiveFrom }).IsUnique();
+
+        builder.HasOne<ApplicationUser>().WithMany().HasForeignKey(r => r.CreatedByUserId).IsRequired().OnDelete(DeleteBehavior.Restrict);
     }
 }
 

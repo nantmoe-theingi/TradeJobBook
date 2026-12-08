@@ -73,5 +73,12 @@ public enum AuditAction
     MaterialUsageChanged = 14,
     MaterialUsageDeleted = 15,
     JobAttachmentChanged = 16,
-    JobAttachmentDeleted = 17
+    JobAttachmentDeleted = 17,
+    TechnicianCostRateAdded = 18,
+    TechnicianCostRateRemoved = 19,
+    CustomerChargeSet = 20,
+    MaterialUnitCostSet = 21,
+    JobCostAdded = 22,
+    JobCostChanged = 23,
+    JobCostDeleted = 24
 }

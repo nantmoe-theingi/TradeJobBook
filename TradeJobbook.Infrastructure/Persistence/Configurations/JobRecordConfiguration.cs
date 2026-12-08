@@ -1,5 +1,7 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using TradeJobbook.Domain.Common;
 using TradeJobbook.Domain.Scheduling;
 using TradeJobbook.Domain.Technicians;
 using TradeJobbook.Domain.WorkOrders;
@@ -42,7 +44,17 @@ internal sealed class MaterialUsageConfiguration : IEntityTypeConfiguration<Mate
     public void Configure(EntityTypeBuilder<MaterialUsage> builder)
     {
         builder.ToTable("MaterialUsages", table =>
-            table.HasCheckConstraint("CK_MaterialUsages_QuantityPositive", "\"Quantity\" > 0"));
+        {
+            table.HasCheckConstraint("CK_MaterialUsages_QuantityPositive", "\"Quantity\" > 0");
+
+            // The unit cost (Scenario 4) is within range and always has who set it and when.
+            table.HasCheckConstraint(
+                "CK_MaterialUsages_UnitCost",
+                $"\"UnitCost\" IS NULL OR (\"UnitCost\" >= 0 AND \"UnitCost\" <= {Money.MaxAmount.ToString(CultureInfo.InvariantCulture)})");
+            table.HasCheckConstraint(
+                "CK_MaterialUsages_UnitCostSetBy",
+                "(\"UnitCost\" IS NULL) = (\"UnitCostSetByUserId\" IS NULL AND \"UnitCostSetAtUtc\" IS NULL)");
+        });
 
         builder.HasKey(m => m.Id);
         builder.Property(m => m.Id).ValueGeneratedNever();
@@ -51,11 +63,13 @@ internal sealed class MaterialUsageConfiguration : IEntityTypeConfiguration<Mate
         builder.Property(m => m.Quantity).IsRequired().HasPrecision(10, 2);
         builder.Property(m => m.Unit).IsRequired().HasMaxLength(MaterialUsage.UnitMaxLength);
         builder.Property(m => m.CreatedAtUtc).IsRequired();
+        builder.Property(m => m.UnitCost).HasPrecision(12, 2);
 
         builder.HasIndex(m => m.WorkOrderId);
 
         builder.HasOne<Appointment>().WithMany().HasForeignKey(m => m.AppointmentId).IsRequired().OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<ApplicationUser>().WithMany().HasForeignKey(m => m.CreatedByUserId).IsRequired().OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<ApplicationUser>().WithMany().HasForeignKey(m => m.UnitCostSetByUserId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 
