@@ -7,7 +7,7 @@ import { Link } from '../../routing/Link.tsx'
 import { navigate } from '../../routing/useRoute.ts'
 import { newZealandToday } from '../../utils/newZealandDate.ts'
 import { addDays, formatDateOnlyShort, formatNzTimeRange, mondayOf } from '../../utils/newZealandTime.ts'
-import { buildWeekRows } from './weekGrid.ts'
+import { buildWeekRows, calendarAppointmentState } from './weekGrid.ts'
 
 interface WeekSchedulePageProps {
   /** Any date in the week to show ("yyyy-MM-dd"); this week when null. */
@@ -96,15 +96,23 @@ export function WeekSchedulePage({ week, tradeTypeId }: WeekSchedulePageProps) {
                               Time off: {label}
                             </span>
                           ))}
-                          {cell.appointments.map((appointment) => (
-                            <Link key={appointment.appointmentId} route={{ page: 'workOrder', id: appointment.workOrderId }} className={`calendar-appointment priority-${appointment.priority.toLowerCase()}`}>
+                          {cell.appointments.map((appointment) => {
+                            const state = calendarAppointmentState(appointment)
+                            return (
+                            <Link
+                              key={appointment.appointmentId}
+                              route={{ page: 'workOrder', id: appointment.workOrderId }}
+                              className={`calendar-appointment priority-${appointment.priority.toLowerCase()} calendar-${state.kind}`}
+                            >
                               <span className="calendar-appointment-time">{formatNzTimeRange(appointment.startUtc, appointment.endUtc)}</span>
+                              {state.label && <span className="calendar-state">{state.label}</span>}
                               <span>
                                 {appointment.workOrderReferenceNumber} · {appointment.title}
                               </span>
                               <span className="cell-detail">{appointment.customerName}</span>
                             </Link>
-                          ))}
+                            )
+                          })}
                         </td>
                       ))}
                     </tr>

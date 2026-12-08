@@ -54,3 +54,18 @@ function buildCell(technician: TechnicianWeekResponse, date: string): DayCell {
       .sort((a, b) => Date.parse(a.startUtc) - Date.parse(b.startUtc)),
   }
 }
+
+/**
+ * How a calendar booking is shown: still to do, in progress (started but not finished), done, or needing another
+ * visit. The label is shown as text too, so colour is never the only signal.
+ */
+export function calendarAppointmentState(
+  appointment: Pick<CalendarAppointmentResponse, 'appointmentStatus' | 'outcome' | 'workOrderStatus'>,
+): { kind: 'scheduled' | 'in-progress' | 'done' | 'needs-visit'; label: string | null } {
+  if (appointment.appointmentStatus === 'Completed') {
+    return appointment.outcome === 'NeedsAnotherVisit'
+      ? { kind: 'needs-visit', label: 'Needs another visit' }
+      : { kind: 'done', label: 'Done' }
+  }
+  return appointment.workOrderStatus === 'InProgress' ? { kind: 'in-progress', label: 'In progress' } : { kind: 'scheduled', label: null }
+}

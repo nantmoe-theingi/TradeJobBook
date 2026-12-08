@@ -1004,3 +1004,103 @@ main.my-jobs {
   text-decoration: none;
   padding: 0.75rem 1.25rem;
 }
+
+/* ---- Scenario 3: job progress ---------------------------------------------- */
+
+.badge-inprogress {
+  background: var(--colour-selected-background);
+  color: var(--colour-primary-hover);
+}
+
+.badge-onhold,
+.badge-needsanothervisit {
+  background: var(--colour-warning-background);
+  color: var(--colour-warning-text);
+}
+
+.badge-completed,
+.badge-jobcompleted {
+  background: var(--colour-success-background);
+  color: var(--colour-success-text);
+}
+
+.badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+/* The technician's main action is a large, easy target on a phone. */
+.button-large {
+  font-size: 1.1rem;
+  padding: 0.875rem 1.5rem;
+}
+
+.record-list {
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.record-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding-bottom: 0.625rem;
+  border-bottom: 1px solid var(--colour-border);
+  overflow-wrap: anywhere;
+}
+
+.record-list li:last-child {
+  border-bottom: none;
+}
+
+.record-actions {
+  display: flex;
+  gap: 1rem;
+  margin-top: 0.25rem;
+}
+
+/* Larger touch targets for edit and delete on phones. */
+.record-actions .link-button {
+  padding: 0.25rem 0;
+}
+
+.record-form {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px dashed var(--colour-border);
+}
+
+.record-form input[type='file'] {
+  padding: 0.375rem 0;
+  border: none;
+  background: none;
+}
+
+/* Calendar: completed and in-progress bookings. The state is also shown as text. */
+.calendar-state {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.calendar-appointment.calendar-in-progress {
+  background: var(--colour-selected-background);
+  border-left-style: double;
+  border-left-width: 6px;
+}
+
+.calendar-appointment.calendar-done {
+  background: var(--colour-success-background);
+  border-left-color: var(--colour-success-text);
+}
+
+.calendar-appointment.calendar-needs-visit {
+  background: var(--colour-warning-background);
+  border-left-color: var(--colour-warning-text);
+}

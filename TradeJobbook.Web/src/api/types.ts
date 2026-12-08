@@ -211,7 +211,10 @@ export interface ConvertServiceRequestRequest {
 
 // ---- Work orders and appointments -------------------------------------------
 
-export type WorkOrderStatus = 'Draft' | 'Scheduled'
+export type WorkOrderStatus = 'Draft' | 'Scheduled' | 'InProgress' | 'OnHold' | 'Completed'
+
+/** How a completed visit ended. */
+export type AppointmentOutcome = 'JobCompleted' | 'NeedsAnotherVisit'
 
 export interface WorkOrderSummaryResponse {
   id: Id
@@ -225,6 +228,10 @@ export interface WorkOrderSummaryResponse {
   serviceCategoryName: string
   estimatedDurationMinutes: number
   createdAtUtc: UtcDateTimeString
+  /** The scheduled visit's technician and times, or else the latest completed visit's; null if never visited. */
+  technicianName: string | null
+  appointmentStartUtc: UtcDateTimeString | null
+  appointmentEndUtc: UtcDateTimeString | null
 }
 
 export interface AppointmentResponse {
@@ -234,7 +241,7 @@ export interface AppointmentResponse {
   startUtc: UtcDateTimeString
   endUtc: UtcDateTimeString
   durationMinutes: number
-  status: 'Scheduled' | 'Cancelled'
+  status: 'Scheduled' | 'Cancelled' | 'Completed'
   createdAtUtc: UtcDateTimeString
   createdByUserId: Id
   createdByName: string
@@ -242,6 +249,27 @@ export interface AppointmentResponse {
   cancelledByUserId: Id | null
   cancelledByName: string | null
   cancellationReason: string | null
+  /** Set once the visit is completed. */
+  outcome: AppointmentOutcome | null
+  /** Why another visit is needed. */
+  outcomeReason: string | null
+  completedAtUtc: UtcDateTimeString | null
+  completedByUserId: Id | null
+  completedByName: string | null
+}
+
+/** What the technicians recorded across every visit (office view). */
+export interface WorkDoneResponse {
+  startedAtUtc: UtcDateTimeString | null
+  startedByName: string | null
+  completedAtUtc: UtcDateTimeString | null
+  completedByName: string | null
+  completionSummary: string | null
+  totalLabourMinutes: number
+  labour: { id: Id; appointmentId: Id; startUtc: UtcDateTimeString; endUtc: UtcDateTimeString; note: string | null; recordedByName: string; createdAtUtc: UtcDateTimeString }[]
+  materials: { id: Id; appointmentId: Id; description: string; quantity: number; unit: string; recordedByName: string; createdAtUtc: UtcDateTimeString }[]
+  notes: { id: Id; appointmentId: Id; text: string; recordedByName: string; createdAtUtc: UtcDateTimeString }[]
+  photos: { id: Id; appointmentId: Id; originalFileName: string; contentType: string; fileSizeBytes: number; caption: string | null; recordedByName: string; createdAtUtc: UtcDateTimeString }[]
 }
 
 export interface WorkOrderStatusChangeResponse {
@@ -273,8 +301,12 @@ export interface WorkOrderResponse {
   /** Changes on every save; sent back with an edit so a stale form can't overwrite newer changes. */
   rowVersion: number
   statusHistory: WorkOrderStatusChangeResponse[]
+  /** The scheduled visit (also while the job is in progress); null otherwise. */
   appointment: AppointmentResponse | null
   cancelledAppointments: AppointmentResponse[]
+  /** Visits that happened, newest first, each with its outcome. */
+  completedAppointments: AppointmentResponse[]
+  workDone: WorkDoneResponse
 }
 
 export interface EditWorkOrderRequest {
@@ -331,6 +363,10 @@ export interface CalendarAppointmentResponse {
   propertyAddress: string
   startUtc: UtcDateTimeString
   endUtc: UtcDateTimeString
+  appointmentStatus: 'Scheduled' | 'Completed'
+  outcome: AppointmentOutcome | null
+  /** Where the job now stands, e.g. InProgress on a still-Scheduled booking. */
+  workOrderStatus: WorkOrderStatus
 }
 
 export interface TechnicianWeekResponse {
@@ -417,6 +453,65 @@ export interface MyJobResponse {
   customerPhone: string | null
   propertyAddress: string
   accessNotes: string | null
+  /** Scheduled (the current visit) or Completed (a visit that happened). */
+  appointmentStatus: 'Scheduled' | 'Completed'
+  outcome: AppointmentOutcome | null
+  outcomeReason: string | null
+  /** On a completed visit, the job as that visit left it (never what happened later). */
+  workOrderStatus: WorkOrderStatus
+  completionSummary: string | null
+}
+
+/** A labour entry; isOwn means the viewer recorded it and may change it. */
+export interface LabourRecordResponse {
+  id: Id
+  appointmentId: Id
+  startUtc: UtcDateTimeString
+  endUtc: UtcDateTimeString
+  note: string | null
+  recordedByName: string
+  createdAtUtc: UtcDateTimeString
+  isOwn: boolean
+}
+
+export interface MaterialRecordResponse {
+  id: Id
+  appointmentId: Id
+  description: string
+  quantity: number
+  unit: string
+  recordedByName: string
+  createdAtUtc: UtcDateTimeString
+  isOwn: boolean
+}
+
+/** Notes are append-only. */
+export interface NoteRecordResponse {
+  id: Id
+  appointmentId: Id
+  text: string
+  recordedByName: string
+  createdAtUtc: UtcDateTimeString
+}
+
+export interface PhotoRecordResponse {
+  id: Id
+  appointmentId: Id
+  originalFileName: string
+  contentType: string
+  fileSizeBytes: number
+  caption: string | null
+  recordedByName: string
+  createdAtUtc: UtcDateTimeString
+  isOwn: boolean
+}
+
+/** A visit with the records the technician may see on it. */
+export interface MyJobDetailsResponse extends MyJobResponse {
+  labour: LabourRecordResponse[]
+  materials: MaterialRecordResponse[]
+  notes: NoteRecordResponse[]
+  photos: PhotoRecordResponse[]
 }
 
 /** Jobs starting on New Zealand days from–to (inclusive), earliest first. */

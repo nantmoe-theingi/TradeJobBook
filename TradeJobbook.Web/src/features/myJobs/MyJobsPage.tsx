@@ -10,7 +10,7 @@ import { groupJobsByDay } from './jobDays.ts'
 /** Two weeks at a time. */
 const PERIOD_DAYS = 14
 
-/** A technician's own upcoming jobs, grouped by day. Read-only and phone-friendly. */
+/** A technician's own visits, grouped by day, with where each job stands. Phone-friendly. */
 export function MyJobsPage({ from }: { from: string | null }) {
   const today = newZealandToday()
   const first = from ?? today
@@ -49,7 +49,14 @@ export function MyJobsPage({ from }: { from: string | null }) {
                       <span className="cell-main">{job.title}</span>
                       <span>{job.customerName}</span>
                       <span className="cell-detail">{job.propertyAddress}</span>
-                      {job.priority === 'Urgent' || job.priority === 'High' ? <StatusBadge value={job.priority} /> : null}
+                      <span className="badge-row">
+                        {job.appointmentStatus === 'Completed' ? (
+                          <StatusBadge value={job.outcome ?? 'Completed'} />
+                        ) : job.workOrderStatus === 'InProgress' ? (
+                          <StatusBadge value="InProgress" />
+                        ) : null}
+                        {(job.priority === 'Urgent' || job.priority === 'High') && <StatusBadge value={job.priority} />}
+                      </span>
                     </Link>
                   </li>
                 ))}

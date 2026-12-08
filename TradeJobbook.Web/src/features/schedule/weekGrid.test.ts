@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CalendarAppointmentResponse, TechnicianWeekResponse, WeekScheduleResponse } from '../../api/types.ts'
-import { buildWeekRows } from './weekGrid.ts'
+import { buildWeekRows, calendarAppointmentState } from './weekGrid.ts'
 
 const days = ['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29']
 
@@ -16,6 +16,9 @@ function appointment(id: string, startUtc: string, endUtc: string): CalendarAppo
     propertyAddress: '22 Queen Street, Auckland',
     startUtc,
     endUtc,
+    appointmentStatus: 'Scheduled',
+    outcome: null,
+    workOrderStatus: 'Scheduled',
   }
 }
 
@@ -91,5 +94,26 @@ describe('buildWeekRows', () => {
     )[0].cells
 
     expect(cells[4].timeOff[0]).toMatch(/^10:00\s?am – 12:00\s?pm$/i)
+  })
+})
+
+describe('calendarAppointmentState', () => {
+  it('shows bookings still to do without a label', () => {
+    expect(calendarAppointmentState({ appointmentStatus: 'Scheduled', outcome: null, workOrderStatus: 'Scheduled' })).toEqual({ kind: 'scheduled', label: null })
+  })
+
+  it('marks a started booking as in progress', () => {
+    expect(calendarAppointmentState({ appointmentStatus: 'Scheduled', outcome: null, workOrderStatus: 'InProgress' })).toEqual({
+      kind: 'in-progress',
+      label: 'In progress',
+    })
+  })
+
+  it('marks completed visits as done or needing another visit, whatever happened to the job later', () => {
+    expect(calendarAppointmentState({ appointmentStatus: 'Completed', outcome: 'JobCompleted', workOrderStatus: 'Completed' })).toEqual({ kind: 'done', label: 'Done' })
+    expect(calendarAppointmentState({ appointmentStatus: 'Completed', outcome: 'NeedsAnotherVisit', workOrderStatus: 'Scheduled' })).toEqual({
+      kind: 'needs-visit',
+      label: 'Needs another visit',
+    })
   })
 })

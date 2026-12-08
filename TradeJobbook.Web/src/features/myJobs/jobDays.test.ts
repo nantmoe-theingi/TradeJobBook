@@ -17,6 +17,11 @@ function job(id: string, startUtc: string): MyJobResponse {
     customerPhone: '021 555 1234',
     propertyAddress: '22 Queen Street, Auckland',
     accessNotes: null,
+    appointmentStatus: 'Scheduled',
+    outcome: null,
+    outcomeReason: null,
+    workOrderStatus: 'Scheduled',
+    completionSummary: null,
   }
 }
 

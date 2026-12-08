@@ -6,6 +6,7 @@ import { ErrorMessage } from '../../components/ErrorMessage.tsx'
 import { FormField } from '../../components/FormField.tsx'
 import { LoadingView } from '../../components/LoadingView.tsx'
 import { StatusBadge } from '../../components/StatusBadge.tsx'
+import { statusLabel } from '../../components/statusLabels.ts'
 import { isConflictError, toErrorMessage } from '../../components/toErrorMessage.ts'
 import { useApiData } from '../../components/useApiData.ts'
 import { Link } from '../../routing/Link.tsx'
@@ -14,7 +15,8 @@ import { JobFields } from './JobFields.tsx'
 import { isJobFieldsComplete, jobFieldsOf } from './jobFields.ts'
 import type { JobFieldsValue } from './jobFields.ts'
 import { SchedulePanel } from './SchedulePanel.tsx'
-import { workOrderActions } from './workOrderActions.ts'
+import { WorkDoneSection } from './WorkDoneSection.tsx'
+import { workOrderActions, workOrderStatusNote } from './workOrderActions.ts'
 
 const CANCEL_REASON_MAX_LENGTH = 500
 
@@ -44,8 +46,10 @@ interface WorkOrderDetailsProps {
 
 function WorkOrderDetails({ workOrder, onChanged, onReload }: WorkOrderDetailsProps) {
   const [panel, setPanel] = useState<Panel>('none')
-  const actions = workOrderActions(workOrder.status)
+  const actions = workOrderActions(workOrder.status, workOrder.completedAppointments.length > 0)
   const appointment = workOrder.appointment
+  const statusNote = workOrderStatusNote(workOrder.status)
+  const lastVisit = workOrder.completedAppointments[0]
 
   /** Shows the updated work order an action returned, and closes the panel (or opens the next one). */
   function applyUpdate(updated: WorkOrderResponse, nextPanel: Panel = 'none') {
@@ -61,6 +65,12 @@ function WorkOrderDetails({ workOrder, onChanged, onReload }: WorkOrderDetailsPr
         </h1>
         <p className="page-subtitle">{workOrder.title}</p>
       </header>
+
+      {statusNote && (
+        <p className="notice" role="status">
+          {statusNote}
+        </p>
+      )}
 
       <div className="detail-grid">
         <section className="card" aria-labelledby="wo-job-heading">
@@ -137,6 +147,12 @@ function WorkOrderDetails({ workOrder, onChanged, onReload }: WorkOrderDetailsPr
               {formatNzDateTime(appointment.createdAtUtc)} by {appointment.createdByName}
             </dd>
           </dl>
+        ) : workOrder.status === 'OnHold' && lastVisit ? (
+          <p className="status-text">
+            No visit scheduled. The last visit needed another visit{lastVisit.outcomeReason ? `: ${lastVisit.outcomeReason}` : '.'}
+          </p>
+        ) : workOrder.status === 'Completed' ? (
+          <p className="status-text">No further visits.</p>
         ) : (
           <p className="status-text">Not scheduled yet.</p>
         )}
@@ -145,7 +161,7 @@ function WorkOrderDetails({ workOrder, onChanged, onReload }: WorkOrderDetailsPr
           <div className="actions">
             {actions.schedule && (
               <button type="button" className="button" onClick={() => setPanel('schedule')}>
-                Schedule
+                {workOrder.status === 'OnHold' ? 'Schedule another visit' : 'Schedule'}
               </button>
             )}
             {actions.reschedule && (
@@ -182,12 +198,38 @@ function WorkOrderDetails({ workOrder, onChanged, onReload }: WorkOrderDetailsPr
         )}
       </section>
 
+      {workOrder.completedAppointments.length > 0 && (
+        <section className="card section" aria-labelledby="wo-visits-heading">
+          <h2 id="wo-visits-heading">Visits</h2>
+          <ul className="history-list">
+            {workOrder.completedAppointments.map((visit) => (
+              <li key={visit.id}>
+                <strong>{visit.technicianName}</strong> · {formatNzDate(visit.startUtc)}, {formatNzTimeRange(visit.startUtc, visit.endUtc)}{' '}
+                {visit.outcome && <StatusBadge value={visit.outcome} />}
+                {visit.outcomeReason && <span className="cell-detail preserve-lines">Reason: {visit.outcomeReason}</span>}
+                {visit.completedAtUtc && (
+                  <span className="cell-detail">
+                    Recorded {formatNzDateTime(visit.completedAtUtc)} by {visit.completedByName}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <WorkDoneSection workOrder={workOrder} />
+
       <section className="card section" aria-labelledby="wo-history-heading">
         <h2 id="wo-history-heading">History</h2>
         <ol className="history-list">
           {workOrder.statusHistory.map((change) => (
             <li key={`${change.changedAtUtc}-${change.toStatus}`}>
-              <strong>{change.fromStatus ? `${change.fromStatus} → ${change.toStatus}` : `Created as ${change.toStatus}`}</strong>
+              <strong>
+                {change.fromStatus
+                  ? `${statusLabel(change.fromStatus)} → ${statusLabel(change.toStatus)}`
+                  : `Created as ${statusLabel(change.toStatus)}`}
+              </strong>
               {' · '}
               {formatNzDateTime(change.changedAtUtc)} by {change.changedByName}
               {change.note && <span className="cell-detail preserve-lines">{change.note}</span>}

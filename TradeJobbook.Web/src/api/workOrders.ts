@@ -53,3 +53,8 @@ export function rescheduleAppointment(id: Id, request: RescheduleAppointmentRequ
 export function cancelAppointment(id: Id, reason: string): Promise<WorkOrderResponse> {
   return postJson<WorkOrderResponse>(`${base(id)}/appointment/cancel`, { reason })
 }
+
+/** The URL of one of a work order's job photos (office), for an <img> or a link. */
+export function workOrderPhotoUrl(workOrderId: Id, photoId: Id): string {
+  return `${base(workOrderId)}/photos/${encodeURIComponent(photoId)}`
+}

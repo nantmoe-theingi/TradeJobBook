@@ -4,7 +4,7 @@ import { LoadingView } from '../../components/LoadingView.tsx'
 import { StatusBadge } from '../../components/StatusBadge.tsx'
 import { useApiData } from '../../components/useApiData.ts'
 import { Link } from '../../routing/Link.tsx'
-import { formatDuration, formatNzDate } from '../../utils/newZealandTime.ts'
+import { formatDuration, formatNzDate, formatNzTimeRange } from '../../utils/newZealandTime.ts'
 import { workOrderStatusFilters } from './workOrderActions.ts'
 
 /** Work orders, newest first, filtered by status. */
@@ -15,7 +15,7 @@ export function WorkOrderListPage({ status }: { status: WorkOrderStatus | null }
     <main className="wide">
       <header className="page-header">
         <h1>Work orders</h1>
-        <p className="page-subtitle">Draft work orders need a technician; scheduled ones are booked.</p>
+        <p className="page-subtitle">Draft and on-hold work orders need a visit booked; the technician column shows the scheduled or latest visit.</p>
       </header>
 
       <nav className="filter-tabs" aria-label="Filter by status">
@@ -41,6 +41,8 @@ export function WorkOrderListPage({ status }: { status: WorkOrderStatus | null }
                     <th scope="col">Created</th>
                     <th scope="col">Job</th>
                     <th scope="col">Customer and address</th>
+                    <th scope="col">Technician</th>
+                    <th scope="col">Appointment</th>
                     <th scope="col">Priority</th>
                     <th scope="col">Status</th>
                   </tr>
@@ -61,6 +63,17 @@ export function WorkOrderListPage({ status }: { status: WorkOrderStatus | null }
                       <td>
                         <span className="cell-main">{workOrder.customerName}</span>
                         <span className="cell-detail">{workOrder.propertyAddress}</span>
+                      </td>
+                      <td>{workOrder.technicianName ?? '—'}</td>
+                      <td>
+                        {workOrder.appointmentStartUtc && workOrder.appointmentEndUtc ? (
+                          <>
+                            <span className="cell-main">{formatNzDate(workOrder.appointmentStartUtc)}</span>
+                            <span className="cell-detail">{formatNzTimeRange(workOrder.appointmentStartUtc, workOrder.appointmentEndUtc)}</span>
+                          </>
+                        ) : (
+                          '—'
+                        )}
                       </td>
                       <td>
                         <StatusBadge value={workOrder.priority} />
