@@ -21,7 +21,7 @@ Five scenarios from the Business Scenario & UI Blueprint drive the requirements.
 | 1 | Record a customer's service request | The request is saved with a unique reference and status `New` | Complete (detailed in section 7) |
 | 2 | Assign a technician | A qualified, available technician is assigned with no overlapping appointments; the work order becomes `Scheduled` | Complete (detailed in section 7) |
 | 3 | Technician completes the job | Only the assigned technician records the work, materials, photos and labour time; the work order becomes `Completed` and its history is saved | Complete (detailed in section 7) |
-| 4 | Owner checks job profitability | The Business Owner can review revenue, costs and gross profit for completed jobs | Planned |
+| 4 | Owner checks job profitability | The Business Owner can review revenue, costs and gross profit for completed jobs | Design approved, not yet built (detailed in section 7) |
 | 5 | Repeat service for equipment | Service history is kept against the customer's property and equipment, so later visits can see earlier work | Planned |
 
 Converting a reviewed request into a work order is part of the work order module, delivered with Scenario 2.
@@ -228,6 +228,59 @@ Decisions made while building (approved):
 - Known cosmetic issue: on medium-width desktop windows the office header's Sign out button wraps onto a second line (Scenario 2 header styling).
 
 Deferred (GitHub issues): offline use (#2), customer signatures (#3), materials catalogue (#4), invoicing (#5), and reopening or correcting completed jobs (#6).
+
+### Scenario 4: Owner checks job profitability
+
+Design approved; not yet built. Deliver in five steps, with approval after each: (1) domain and database; (2) costing API (cost rates, customer charge, unit costs, cost lines) with permissions and audit; (3) profitability calculation and report API; (4) screens; (5) README and documentation. Tracked in GitHub issue #7; deferred items in #4, #5 and #8–#11.
+
+Goal: the system calculates revenue, costs and gross profit for completed jobs, from job records plus the money figures the office enters. Gross profit = customer charge − (labour + materials + travel and other costs). Gross margin = gross profit ÷ customer charge.
+
+Money rules:
+- All amounts are New Zealand dollars excluding GST, stored as exact decimals (`numeric(12,2)`). GST belongs to invoicing (#5).
+- Customer charges, unit costs and cost-line amounts are $0.00 to $999,999.99. Hourly cost rates are $0.00 to $500.00.
+- Calculations keep full precision and round to the cent only at the end. Margin is shown as "—" when the customer charge is $0.
+- Profit is calculated when read, never stored, so corrections show immediately.
+
+Costing inputs (only on `Completed` work orders; otherwise 409):
+- Customer charge: one amount per work order, entered by the office. It stands in for invoicing until #5.
+- Labour cost: each labour entry's hours × the technician's hourly cost rate (what the business pays, not what it charges) effective on the entry's NZ start date. Rates are effective-dated: adding a rate from a date never changes costs on entries before that date. A technician can't have two rates with the same effective date. A mistaken rate can be removed.
+- Material cost: the office enters a unit cost for each material usage line; line cost = quantity × unit cost.
+- Travel and other costs: `JobCosts` lines with a type (`Travel` or `Other`), a description of up to 200 characters and an amount. The office can add, change and delete them.
+- Costing is a separate financial record: the Scenario 3 work records (labour, materials, notes, photos, summary) stay read-only after completion. Costing stays editable; locking it belongs with invoicing (#5).
+
+Costing completeness:
+- A job's costing is incomplete until it has a customer charge, a unit cost on every material line, and an effective rate for every technician on every date they logged labour. The response lists what is missing.
+- Incomplete jobs appear in the profitability list, marked "Costing incomplete", and are left out of the totals.
+
+Flags ("jobs with unexpected cost increases"):
+- Labour over estimate: total labour time is more than 150% of the work order's estimated duration.
+- Low margin: gross margin below 20% (costed jobs only).
+- Both thresholds are fixed in code for now; making them configurable is deferred.
+
+Access:
+- Business Owners: everything, including technician cost rates, labour cost, totals, gross profit, margin and the Profitability page.
+- Administrators: enter and change the customer charge, material unit costs and cost lines. The API never sends them cost rates, labour cost, totals, gross profit or margin; the rate and profitability endpoints return 403.
+- Technicians: no access to any costing data (403). My jobs never shows prices.
+
+Profitability report (Business Owners):
+- Completed work orders in a range of NZ days by completion date (default: the current NZ month; at most 366 days), optionally filtered by trade type.
+- Per job: reference, title, customer, completion date, customer charge, labour, materials, travel and other, gross profit, margin, flags and costing status.
+- Summary: revenue, total costs, gross profit and margin over costed jobs, with the counts of costed and incomplete jobs.
+
+Audit:
+- Add audit actions for cost rates added and removed, customer charge set or changed, material unit cost set or changed, and cost lines added, changed and deleted, written in the same transaction. Record the old and new amounts (and the rate's effective date). Never copy cost-line descriptions into audit records. Unlike Scenario 3, additions are audited, because owners need to trace money.
+
+Database:
+- New tables: `TechnicianCostRates` (technician, hourly rate, effective-from NZ date, who set it and when; unique per technician and date) and `JobCosts` (work order, type, description, amount, who set it and when).
+- `WorkOrders` gains the customer charge with who set it and when. `MaterialUsages` gains the unit cost with who set it and when.
+- One migration: `AddJobCosting`. Costing edits lock the work order row; rate changes lock the technician row.
+
+Screens:
+- Technician page (Business Owners only): a Cost rate section with the current rate, the rate history and adding a rate from a date.
+- Work order page, `Completed` only: a Costing section below Work done. The office enters the customer charge, a unit cost on each material line, and travel and other cost lines. Business Owners also see labour hours × rate per technician, the totals, gross profit, margin, flags and what is missing.
+- Profitability (new menu item, Business Owners only): summary cards (revenue, total costs, gross profit, margin, costed and incomplete counts) above the job list, with the date range and trade filter. This page is the scenario's dashboard; the full Screen 1 dashboard is deferred.
+
+Not in Scenario 4: invoicing and GST (#5), catalogue prices (#4), overheads, payroll on-costs, mileage tracking, costing for jobs that aren't completed, the full dashboard (#8), reports and revenue charts (#9), configurable flag thresholds (#10) and quotes (#11).
 
 ## 8. Database Principles
 
